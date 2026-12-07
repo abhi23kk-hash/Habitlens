@@ -1,0 +1,47 @@
+{
+  "target": "stress_level",
+  "model": "XGBRegressor",
+  "source_rows": 374,
+  "deduplicated_rows": 132,
+  "duplicate_profiles_removed": 242,
+  "train_rows": 105,
+  "test_rows": 27,
+  "test_size": 0.2,
+  "random_state": 42,
+  "excluded_columns": [
+    "person_id"
+  ],
+  "feature_columns": [
+    "gender",
+    "age",
+    "occupation",
+    "sleep_duration",
+    "sleep_quality",
+    "physical_activity",
+    "bmi_category",
+    "heart_rate",
+    "daily_steps",
+    "sleep_disorder",
+    "systolic_bp",
+    "diastolic_bp"
+  ],
+  "numeric_features": [
+    "age",
+    "sleep_duration",
+    "sleep_quality",
+    "physical_activity",
+    "heart_rate",
+    "daily_steps",
+    "systolic_bp",
+    "diastolic_bp"
+  ],
+  "categorical_features": [
+    "gender",
+    "occupation",
+    "bmi_category",
+    "sleep_disorder"
+  ],
+  "mae": 0.11569923907518387,
+  "rmse": 0.21754432395124834,
+  "r2": 0.9837262630462646
+}

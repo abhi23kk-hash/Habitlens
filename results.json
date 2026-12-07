@@ -1,0 +1,194 @@
+{
+  "prior_mean": {
+    "sleep": 0.4637485279528053,
+    "activity": 0.2886501728366553,
+    "social": 0.2903848585790526,
+    "screen": -0.1674644044322084,
+    "caffeine": -0.04984294972966102
+  },
+  "true": {
+    "sleep": 0.5511214396855499,
+    "activity": 0.07675436853993325,
+    "social": 0.44070097974417766,
+    "screen": -0.014610265259319716,
+    "caffeine": 0.1329882146828023
+  },
+  "demo": {
+    "14d": {
+      "sleep": {
+        "effect": 0.457,
+        "lo": 0.256,
+        "hi": 0.658,
+        "label": "Not enough data"
+      },
+      "activity": {
+        "effect": 0.251,
+        "lo": 0.043,
+        "hi": 0.458,
+        "label": "Not enough data"
+      },
+      "social": {
+        "effect": 0.255,
+        "lo": 0.093,
+        "hi": 0.416,
+        "label": "Not enough data"
+      },
+      "screen": {
+        "effect": -0.134,
+        "lo": -0.332,
+        "hi": 0.063,
+        "label": "Not enough data"
+      },
+      "caffeine": {
+        "effect": -0.033,
+        "lo": -0.248,
+        "hi": 0.183,
+        "label": "Not enough data"
+      }
+    },
+    "30d": {
+      "sleep": {
+        "effect": 0.385,
+        "lo": 0.214,
+        "hi": 0.556,
+        "label": "Likely influence"
+      },
+      "activity": {
+        "effect": 0.085,
+        "lo": -0.081,
+        "hi": 0.25,
+        "label": "Uncertain"
+      },
+      "social": {
+        "effect": 0.283,
+        "lo": 0.132,
+        "hi": 0.434,
+        "label": "Likely influence"
+      },
+      "screen": {
+        "effect": -0.149,
+        "lo": -0.311,
+        "hi": 0.014,
+        "label": "Uncertain"
+      },
+      "caffeine": {
+        "effect": 0.1,
+        "lo": -0.08,
+        "hi": 0.28,
+        "label": "Uncertain"
+      }
+    },
+    "60d": {
+      "sleep": {
+        "effect": 0.489,
+        "lo": 0.344,
+        "hi": 0.634,
+        "label": "Likely influence (bidirectional)"
+      },
+      "activity": {
+        "effect": 0.121,
+        "lo": -0.036,
+        "hi": 0.279,
+        "label": "Uncertain"
+      },
+      "social": {
+        "effect": 0.264,
+        "lo": 0.125,
+        "hi": 0.403,
+        "label": "Likely influence"
+      },
+      "screen": {
+        "effect": -0.144,
+        "lo": -0.29,
+        "hi": 0.002,
+        "label": "Uncertain"
+      },
+      "caffeine": {
+        "effect": 0.022,
+        "lo": -0.133,
+        "hi": 0.177,
+        "label": "Uncertain"
+      }
+    }
+  },
+  "population": {
+    "r2": 0.667,
+    "shap": {
+      "mood_lag1": 0.39100000262260437,
+      "stress": 0.3659999966621399,
+      "sleep_lag1": 0.3479999899864197,
+      "social_lag1": 0.23600000143051147,
+      "activity_lag1": 0.19599999487400055,
+      "screen_lag1": 0.15299999713897705,
+      "caffeine_lag1": 0.06599999964237213
+    }
+  },
+  "pcmci_edges": [
+    {
+      "source": "sleep",
+      "target": "mood",
+      "lag": 1,
+      "strength": 0.61
+    },
+    {
+      "source": "workload",
+      "target": "stress",
+      "lag": 1,
+      "strength": 0.47
+    },
+    {
+      "source": "social",
+      "target": "mood",
+      "lag": 1,
+      "strength": 0.4
+    },
+    {
+      "source": "mood",
+      "target": "sleep",
+      "lag": 1,
+      "strength": 0.35
+    },
+    {
+      "source": "workload",
+      "target": "activity",
+      "lag": 1,
+      "strength": -0.31
+    },
+    {
+      "source": "mood",
+      "target": "activity",
+      "lag": 2,
+      "strength": 0.29
+    },
+    {
+      "source": "workload",
+      "target": "mood",
+      "lag": 1,
+      "strength": -0.29
+    },
+    {
+      "source": "activity",
+      "target": "workload",
+      "lag": 2,
+      "strength": 0.28
+    },
+    {
+      "source": "social",
+      "target": "workload",
+      "lag": 2,
+      "strength": -0.25
+    },
+    {
+      "source": "social",
+      "target": "mood",
+      "lag": 2,
+      "strength": 0.25
+    },
+    {
+      "source": "activity",
+      "target": "stress",
+      "lag": 2,
+      "strength": 0.23
+    }
+  ]
+}
