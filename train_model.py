@@ -5,10 +5,11 @@ from pathlib import Path
 
 import joblib
 import pandas as pd
+from sklearn.base import clone
 from sklearn.compose import ColumnTransformer
 from sklearn.impute import SimpleImputer
 from sklearn.metrics import mean_absolute_error, mean_squared_error, r2_score
-from sklearn.model_selection import train_test_split
+from sklearn.model_selection import GroupKFold, GroupShuffleSplit
 from sklearn.pipeline import Pipeline
 from sklearn.preprocessing import OneHotEncoder
 from xgboost import XGBRegressor
@@ -22,6 +23,8 @@ def train(input_path: Path, artifact_dir: Path, test_size: float, random_state: 
     df = pd.read_csv(input_path)
     if TARGET not in df.columns:
         raise ValueError(f"Missing target column: {TARGET}")
+    if ID_COLUMN not in df.columns:
+        raise ValueError(f"Missing subject identifier column: {ID_COLUMN}")
 
     feature_columns = [
         column
@@ -30,9 +33,11 @@ def train(input_path: Path, artifact_dir: Path, test_size: float, random_state: 
     ]
     X = df[feature_columns]
     y = df[TARGET]
-    model_data = X.join(y).drop_duplicates()
+    profile_columns = feature_columns + [TARGET]
+    model_data = df[[ID_COLUMN] + profile_columns].drop_duplicates(subset=profile_columns)
     X = model_data[feature_columns]
     y = model_data[TARGET]
+    groups = model_data[ID_COLUMN]
 
     numeric_columns = X.select_dtypes(include=["number"]).columns.tolist()
     categorical_columns = [column for column in feature_columns if column not in numeric_columns]
@@ -72,12 +77,17 @@ def train(input_path: Path, artifact_dir: Path, test_size: float, random_state: 
         ]
     )
 
-    X_train, X_test, y_train, y_test = train_test_split(
-        X,
-        y,
+    if len(model_data) < 20:
+        raise ValueError("At least 20 unique person profiles are required for validation")
+
+    splitter = GroupShuffleSplit(
+        n_splits=1,
         test_size=test_size,
         random_state=random_state,
     )
+    train_indices, test_indices = next(splitter.split(X, y, groups=groups))
+    X_train, X_test = X.iloc[train_indices], X.iloc[test_indices]
+    y_train, y_test = y.iloc[train_indices], y.iloc[test_indices]
     overlap_rows = X_train.reset_index(drop=True).merge(
         X_test.reset_index(drop=True),
         how="inner",
@@ -87,6 +97,17 @@ def train(input_path: Path, artifact_dir: Path, test_size: float, random_state: 
 
     pipeline.fit(X_train, y_train)
     predictions = pipeline.predict(X_test)
+
+    cv_mae, cv_rmse, cv_r2 = [], [], []
+    if len(groups.unique()) >= 5:
+        cv = GroupKFold(n_splits=5)
+        for cv_train, cv_test in cv.split(X, y, groups=groups):
+            cv_pipeline = clone(pipeline)
+            cv_pipeline.fit(X.iloc[cv_train], y.iloc[cv_train])
+            cv_predictions = cv_pipeline.predict(X.iloc[cv_test])
+            cv_mae.append(mean_absolute_error(y.iloc[cv_test], cv_predictions))
+            cv_rmse.append(mean_squared_error(y.iloc[cv_test], cv_predictions) ** 0.5)
+            cv_r2.append(r2_score(y.iloc[cv_test], cv_predictions))
 
     metrics = {
         "target": TARGET,
@@ -105,6 +126,27 @@ def train(input_path: Path, artifact_dir: Path, test_size: float, random_state: 
         "mae": float(mean_absolute_error(y_test, predictions)),
         "rmse": float(mean_squared_error(y_test, predictions) ** 0.5),
         "r2": float(r2_score(y_test, predictions)),
+        "validation": {
+            "method": "grouped_subject_holdout",
+            "group_column": ID_COLUMN,
+            "profile_overlap_check": "passed",
+            "cross_validation": (
+                {
+                    "method": "group_k_fold",
+                    "folds": 5,
+                    "mae": float(sum(cv_mae) / len(cv_mae)),
+                    "rmse": float(sum(cv_rmse) / len(cv_rmse)),
+                    "r2": float(sum(cv_r2) / len(cv_r2)),
+                }
+                if cv_mae
+                else {"method": "not_available", "reason": "fewer than 5 subject groups"}
+            ),
+            "longitudinal": False,
+            "longitudinal_claim": (
+                "This is a cross-sectional held-out subject/profile evaluation, "
+                "not longitudinal or causal validation."
+            ),
+        },
     }
 
     artifact_dir.mkdir(parents=True, exist_ok=True)

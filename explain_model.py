@@ -81,6 +81,8 @@ def predict_with_explanation(values):
     contribution_values, feature_names = contributions(pipeline, row)
     values_row = contribution_values[0]
     base_value = float(values_row[-1])
+    reconstructed_prediction = float(base_value + np.sum(values_row[:-1]))
+    additivity_error = float(abs(prediction - reconstructed_prediction))
 
     ranked = sorted(
         (
@@ -99,5 +101,7 @@ def predict_with_explanation(values):
         "prediction": round(prediction, 3),
         "base_value": round(base_value, 3),
         "contributions": ranked,
+        "shap_additivity_verified": bool(additivity_error < 1e-4),
+        "shap_additivity_error": round(additivity_error, 8),
         "disclaimer": "SHAP values explain this model prediction; they do not establish causation or provide medical advice.",
     }

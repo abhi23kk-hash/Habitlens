@@ -41,7 +41,21 @@
     "bmi_category",
     "sleep_disorder"
   ],
-  "mae": 0.11569923907518387,
-  "rmse": 0.21754432395124834,
-  "r2": 0.9837262630462646
+  "mae": 0.14767928421497345,
+  "rmse": 0.2836149181526001,
+  "r2": 0.9723401665687561,
+  "validation": {
+    "method": "grouped_subject_holdout",
+    "group_column": "person_id",
+    "profile_overlap_check": "passed",
+    "cross_validation": {
+      "method": "group_k_fold",
+      "folds": 5,
+      "mae": 0.2203471690416336,
+      "rmse": 0.46933726973489887,
+      "r2": 0.9179986596107483
+    },
+    "longitudinal": false,
+    "longitudinal_claim": "This is a cross-sectional held-out subject/profile evaluation, not longitudinal or causal validation."
+  }
 }

@@ -103,6 +103,9 @@ def test_model_metrics_and_prediction(workspace):
     metrics = client.get("/api/model/metrics")
     assert metrics.status_code == 200
     assert metrics.json()["target"] == "stress_level"
+    assert metrics.json()["validation"]["group_column"] == "person_id"
+    assert metrics.json()["validation"]["profile_overlap_check"] == "passed"
+    assert metrics.json()["validation"]["longitudinal"] is False
 
     shap = client.get("/api/model/shap/global", params={"limit": 5})
     assert shap.status_code == 200
@@ -129,6 +132,8 @@ def test_model_metrics_and_prediction(workspace):
     body = prediction.json()
     assert isinstance(body["prediction"], float)
     assert len(body["contributions"]) > 0
+    assert body["shap_additivity_verified"] is True
+    assert body["shap_additivity_error"] < 1e-4
 
 
 def test_migrations_are_idempotent(workspace):
@@ -139,7 +144,7 @@ def test_migrations_are_idempotent(workspace):
         count = connection.execute(
             "SELECT COUNT(*) FROM schema_migrations"
         ).fetchone()[0]
-    assert count == 2
+    assert count == 4
 
 
 def test_demo_mode_is_labelled_deterministic_and_not_persisted(workspace):
@@ -236,6 +241,9 @@ def test_demo_analysis_and_whatif_use_synthetic_api_source(workspace):
     assert set(body["effects"]) == {"sleep", "stress", "act", "screen", "soc", "caf"}
     assert set(body["lag"]) == {"sleep", "stress", "act"}
     assert "scientific findings" in body["disclaimer"]
+    assert body["evidence_safeguards"]["block_bootstrap"]["block"] == 5
+    assert body["evidence_safeguards"]["block_bootstrap"]["refits"] == 500
+    assert body["evidence_safeguards"]["benjamini_hochberg"]["q"] == 0.10
 
     estimate = client.post(
         "/api/demo/whatif",
@@ -318,3 +326,222 @@ def test_frontend_uses_api_whatif_and_does_not_invent_profile_values(workspace):
     assert "/api/demo/state" in html
     assert "gender:'Not specified'" not in html
     assert "age:30" not in html
+
+
+def test_checkin_rejects_future_dates(workspace):
+    _, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Future User", "email": "future@example.com", "password": "test-password-123"},
+    )
+    tomorrow = dt.date.today() + dt.timedelta(days=1)
+    response = client.post(
+        "/api/checkin",
+        json={
+            "d": tomorrow.isoformat(), "mood": 4, "anx": 2, "sleep": 7.5,
+            "sq": 3, "stress": 3, "act": 45, "screen": 3, "soc": 2, "caf": 1,
+        },
+    )
+    assert response.status_code == 400
+    assert "Future-dated" in response.json()["detail"]
+    assert client.get("/api/state").json() == []
+
+
+def test_duplicate_checkin_updates_existing_record_and_keeps_history(workspace):
+    server, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Duplicate User", "email": "duplicate@example.com", "password": "test-password-123"},
+    )
+    day = dt.date.today().isoformat()
+    checkin = {
+        "d": day, "mood": 4, "anx": 2, "sleep": 7.5, "sq": 3,
+        "stress": 3, "act": 45, "screen": 3, "soc": 2, "caf": 1,
+    }
+    first = client.post("/api/checkin", json=checkin)
+    assert first.status_code == 200
+    assert first.json()["operation"] == "created"
+
+    checkin["mood"] = 5
+    second = client.post("/api/checkin", json=checkin)
+    assert second.status_code == 200
+    assert second.json()["operation"] == "updated"
+    assert len(client.get("/api/state").json()) == 1
+    assert client.get("/api/state").json()[0]["mood"] == 5
+
+    with sqlite3.connect(server.DB) as connection:
+        history_count = connection.execute(
+            "SELECT COUNT(*) FROM checkin_history WHERE day=?",
+            (day,),
+        ).fetchone()[0]
+    assert history_count == 2
+
+
+def test_data_quality_reports_missing_days(workspace):
+    _, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Missing User", "email": "missing@example.com", "password": "test-password-123"},
+    )
+    today = dt.date.today()
+    for offset in (0, 2):
+        day = today - dt.timedelta(days=offset)
+        assert client.post(
+            "/api/checkin",
+            json={
+                "d": day.isoformat(), "mood": 4, "anx": 2, "sleep": 7.5,
+                "sq": 3, "stress": 3, "act": 45, "screen": 3, "soc": 2, "caf": 1,
+            },
+        ).status_code == 200
+
+    response = client.get("/api/data-quality", params={"window": 21})
+    assert response.status_code == 200
+    quality = response.json()
+    assert quality["status"] == "ok"
+    assert quality["days_logged"] == 2
+    assert quality["missing_count"] == 19
+    assert quality["missing_fraction"] == round(19 / 21, 4)
+    assert (today - dt.timedelta(days=1)).isoformat() in quality["missing_days"]
+
+
+def test_pcmci_rejects_insufficient_or_constant_data():
+    import pandas as pd
+    import engine
+
+    short = pd.DataFrame(
+        {
+            "stress": [1.0] * 10,
+            "sleep": [7.0] * 10,
+            "act": [30.0] * 10,
+            "soc": [1.0] * 10,
+            "screen": [4.0] * 10,
+            "caf": [1.0] * 10,
+            "mood": [3.0] * 10,
+            "anx": [2.0] * 10,
+        }
+    )
+    assert engine.pcmci_edges(short) == []
+
+
+def test_personal_diagnostics_are_explicit():
+    import pandas as pd
+    import engine
+
+    frame = pd.DataFrame(
+        {
+            "stress": [3.0] * 21,
+            "sleep": [7.0] * 21,
+            "act": [30.0] * 21,
+            "soc": [1.0] * 21,
+            "screen": [4.0] * 21,
+            "caf": [1.0] * 21,
+            "mood": [3.0 + index * 0.01 for index in range(21)],
+            "anx": [2.0] * 21,
+        }
+    )
+    diagnostics = engine.personal_diagnostics(frame, "mood")
+    assert diagnostics["complete_rows"] == 21
+    assert diagnostics["sufficient_data"] is True
+    assert diagnostics["outcome_variation"] is True
+    assert "NOT AVAILABLE" in diagnostics["posterior_diagnostics"]
+    assert "Observational associations only" in diagnostics["causal_claim"]
+
+
+def test_experiment_schedule_is_balanced_seeded_and_odd_safe():
+    import engine
+
+    schedule = engine.experiment_schedule(42, 81427)
+    assert len(schedule) == 42
+    assert sum(schedule) == 21
+    assert schedule == engine.experiment_schedule(42, 81427)
+    odd = engine.experiment_schedule(5, 42)
+    assert len(odd) == 5
+    assert sum(odd) in (2, 3)
+
+
+def test_permutation_test_is_reproducible_and_adjusted_p_uses_401():
+    import engine
+
+    first = engine.permutation_test([1, 0, 1, 0, 1, 0], [4, 2, 5, 1, 6, 3], B=400, seed=42)
+    second = engine.permutation_test([1, 0, 1, 0, 1, 0], [4, 2, 5, 1, 6, 3], B=400, seed=42)
+    assert first == second
+    assert first["status"] == "ok"
+    assert 1 / 401 <= first["p_value"] <= 401 / 401
+
+
+def test_evidence_verdict_precedence():
+    import engine
+
+    assert engine.evidence_verdict(20) == "Too early to tell — keep logging."
+    assert engine.evidence_verdict(
+        21,
+        metric_grade="C",
+    ) == "Possible pattern — try a clearer measure."
+
+
+def test_experiment_api_persists_seeded_schedule(workspace):
+    _, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Experiment User", "email": "experiment@example.com", "password": "test-password-123"},
+    )
+    start = dt.date.today() + dt.timedelta(days=1)
+    response = client.post(
+        "/api/experiments",
+        json={
+            "factor": "sleep",
+            "outcome": "mood",
+            "direction": 1,
+            "start_day": start.isoformat(),
+            "days": 42,
+            "seed": 81427,
+        },
+    )
+    assert response.status_code == 200
+    body = response.json()
+    assert len(body["schedule"]) == 42
+    assert sum(body["schedule"]) == 21
+    assert body["seed"] == 81427
+    assert body["mde"] is None or isinstance(body["mde"], float)
+
+
+def test_pwa_shell_routes_are_available(workspace):
+    _, client = workspace
+    manifest = client.get("/manifest.webmanifest")
+    assert manifest.status_code == 200
+    assert manifest.headers["content-type"].startswith("application/manifest+json")
+    assert manifest.json()["display"] == "standalone"
+
+    worker = client.get("/sw.js")
+    assert worker.status_code == 200
+    assert "CACHE_NAME" in worker.text
+
+    icon = client.get("/pwa-icon.svg")
+    assert icon.status_code == 200
+    assert "image/svg+xml" in icon.headers["content-type"]
+
+    html = client.get("/")
+    assert "/manifest.webmanifest" in html.text
+    assert "/sw.js" in html.text
+
+
+def test_benjamini_hochberg_known_example():
+    import engine
+
+    result = engine.benjamini_hochberg([0.01, 0.04, 0.03, 0.20], q=0.10)
+    assert result["hypotheses"] == 4
+    assert result["largest_qualifying_rank"] == 3
+    assert result["flags"] == [True, True, True, False]
+
+
+def test_block_bootstrap_is_seeded_and_insufficient_data_is_safe():
+    import engine
+    import numpy as np
+
+    insufficient = engine.block_bootstrap_effect(
+        __import__("pandas").DataFrame(),
+        "mood",
+        "sleep",
+        (np.zeros(len(engine.FK)), np.ones(len(engine.FK))),
+    )
+    assert insufficient["status"] == "insufficient_data"
