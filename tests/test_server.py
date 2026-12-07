@@ -12,6 +12,7 @@ def workspace(tmp_path, monkeypatch):
     import server
 
     server.DB = str(db_path)
+    server.RATE_STATE.clear()
     with TestClient(server.app) as client:
         yield server, client
 
@@ -144,7 +145,7 @@ def test_migrations_are_idempotent(workspace):
         count = connection.execute(
             "SELECT COUNT(*) FROM schema_migrations"
         ).fetchone()[0]
-    assert count == 4
+    assert count == 5
 
 
 def test_demo_mode_is_labelled_deterministic_and_not_persisted(workspace):
@@ -523,6 +524,69 @@ def test_pwa_shell_routes_are_available(workspace):
     html = client.get("/")
     assert "/manifest.webmanifest" in html.text
     assert "/sw.js" in html.text
+    assert "indexedDB" in html.text
+    assert "aria-live=\"polite\"" in html.text
+
+
+def test_pilot_consent_events_and_status(workspace):
+    _, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Pilot User", "email": "pilot@example.com", "password": "test-password-123"},
+    )
+    consent = client.post(
+        "/api/pilot/consent",
+        json={"consented": True, "consent_version": "pilot-v1"},
+    )
+    assert consent.status_code == 200
+    assert consent.json()["consented"] is True
+
+    event = client.post(
+        "/api/pilot/events",
+        json={"event_type": "onboarding", "metadata": {"step": "consent"}},
+    )
+    assert event.status_code == 200
+
+    status = client.get("/api/pilot/status")
+    assert status.status_code == 200
+    body = status.json()
+    assert body["pilot_status"] == "framework_ready_not_recruiting"
+    assert body["real_user_results"] is False
+    assert body["pilot_event_count"] == 1
+    assert body["consent"]["consent_version"] == "pilot-v1"
+
+
+def test_delete_user_purges_pilot_and_history_records(workspace):
+    server, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Delete Pilot", "email": "delete-pilot@example.com", "password": "test-password-123"},
+    )
+    client.post("/api/pilot/consent", json={"consented": True, "consent_version": "pilot-v1"})
+    client.post("/api/pilot/events", json={"event_type": "onboarding", "metadata": {}})
+    client.post(
+        "/api/checkin",
+        json={
+            "mood": 4, "anx": 2, "sleep": 7.5, "sq": 3, "stress": 3,
+            "act": 45, "screen": 3, "soc": 2, "caf": 1,
+        },
+    )
+    assert client.delete("/api/user").status_code == 200
+    with sqlite3.connect(server.DB) as connection:
+        assert connection.execute("SELECT COUNT(*) FROM checkins").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM checkin_history").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM pilot_consent").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM pilot_events").fetchone()[0] == 0
+
+
+def test_cross_origin_mutation_is_rejected(workspace):
+    _, client = workspace
+    response = client.post(
+        "/api/auth/register",
+        headers={"Origin": "https://malicious.example"},
+        json={"name": "Cross Site", "email": "cross@example.com", "password": "test-password-123"},
+    )
+    assert response.status_code == 403
 
 
 def test_benjamini_hochberg_known_example():

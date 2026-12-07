@@ -4,6 +4,14 @@
 
 This is a preparation document only. No real-user participant counts, outcomes, calibration values or clinical conclusions are claimed.
 
+The app exposes pilot framework operations:
+
+- `POST /api/pilot/consent`
+- `GET /api/pilot/status`
+- `POST /api/pilot/events`
+
+These records support consent and operational pilot tracking. They do not create real-user evidence or calibration results.
+
 ## Purpose
 
 Assess whether users can complete daily check-ins, understand cautious evidence wording and complete long-running self-experiments without harm or overinterpretation.

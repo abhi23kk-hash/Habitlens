@@ -1,12 +1,12 @@
 """BETTER HEALTH API + static PWA.  Run from backend/:  uvicorn server:app --port 8000"""
-import os, math, sqlite3, datetime as dt, secrets, hashlib, json
+import os, math, sqlite3, datetime as dt, secrets, hashlib, json, time
 from contextlib import asynccontextmanager
 from typing import Literal
 import numpy as np, pandas as pd
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
-from fastapi.responses import FileResponse
+from fastapi.responses import FileResponse, JSONResponse
 import engine as E
 import explain_model
 
@@ -57,6 +57,23 @@ MIGRATIONS = [
         ALTER TABLE experiments ADD COLUMN completion_status TEXT;
         ALTER TABLE experiments ADD COLUMN mde REAL;
     """),
+    ("005_pilot_framework", """
+        CREATE TABLE IF NOT EXISTS pilot_consent(
+            user_id TEXT PRIMARY KEY,
+            consented INTEGER NOT NULL,
+            consented_at TEXT NOT NULL,
+            consent_version TEXT NOT NULL
+        );
+        CREATE TABLE IF NOT EXISTS pilot_events(
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            user_id TEXT NOT NULL,
+            event_type TEXT NOT NULL,
+            occurred_at TEXT NOT NULL,
+            metadata_json TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_pilot_events_user ON pilot_events(user_id);
+        CREATE INDEX IF NOT EXISTS idx_pilot_events_type ON pilot_events(event_type);
+    """),
 ]
 
 def init_db():
@@ -81,10 +98,77 @@ async def lifespan(app):
 app = FastAPI(title="BETTER HEALTH", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["http://127.0.0.1:8000", "http://localhost:8000"],
+    allow_origins=[origin.strip() for origin in os.environ.get(
+        "BH_CORS_ORIGINS",
+        "http://127.0.0.1:8000,http://localhost:8000",
+    ).split(",") if origin.strip()],
     allow_methods=["GET", "POST", "DELETE"],
     allow_headers=["Content-Type"],
 )
+
+RATE_LIMITS = {
+    "/api/auth/register": (10, 60),
+    "/api/auth/login": (10, 60),
+    "/api/checkin": (60, 60),
+}
+RATE_STATE = {}
+
+@app.middleware("http")
+async def security_middleware(request: Request, call_next):
+    response_headers = {
+        "X-Content-Type-Options": "nosniff",
+        "X-Frame-Options": "DENY",
+        "Referrer-Policy": "strict-origin-when-cross-origin",
+        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    }
+
+    if request.method in ("POST", "PUT", "PATCH", "DELETE"):
+        origin = request.headers.get("origin")
+        if origin:
+            allowed_origins = {
+                "http://127.0.0.1:8000",
+                "http://localhost:8000",
+            }
+            configured = os.environ.get("BH_CORS_ORIGINS")
+            if configured:
+                allowed_origins.update(
+                    value.strip() for value in configured.split(",") if value.strip()
+                )
+            if origin not in allowed_origins:
+                return JSONResponse(
+                    status_code=403,
+                    content={"detail": "Cross-origin request rejected"},
+                )
+
+    limit = None
+    window = 60
+    for path, value in RATE_LIMITS.items():
+        if request.url.path == path:
+            limit, window = value
+            break
+    if limit is not None:
+        forwarded = request.headers.get("x-forwarded-for")
+        client = forwarded.split(",")[0].strip() if forwarded else (
+            request.client.host if request.client else "unknown"
+        )
+        key = (client, request.url.path)
+        now = time.monotonic()
+        timestamps = [
+            timestamp for timestamp in RATE_STATE.get(key, [])
+            if now - timestamp < window
+        ]
+        if len(timestamps) >= limit:
+            return JSONResponse(
+                status_code=429,
+                content={"detail": "Too many requests; retry later"},
+            )
+        timestamps.append(now)
+        RATE_STATE[key] = timestamps
+
+    response = await call_next(request)
+    for name, value in response_headers.items():
+        response.headers[name] = value
+    return response
 
 class AuthRequest(BaseModel):
     name: str = Field(min_length=1, max_length=80)
@@ -125,7 +209,14 @@ def create_session(response: Response, user_id: str):
     expires = dt.datetime.now(dt.timezone.utc) + dt.timedelta(days=14)
     with db() as c:
         c.execute("INSERT INTO sessions(token_hash,user_id,expires_at) VALUES (?,?,?)", (token_hash, user_id, expires.isoformat()))
-    response.set_cookie("bh_session", token, httponly=True, samesite="lax", max_age=14 * 24 * 60 * 60)
+    response.set_cookie(
+        "bh_session",
+        token,
+        httponly=True,
+        secure=os.environ.get("BH_COOKIE_SECURE", "false").lower() == "true",
+        samesite="lax",
+        max_age=14 * 24 * 60 * 60,
+    )
     return response
 
 class CheckIn(BaseModel):
@@ -161,6 +252,24 @@ class StressPrediction(BaseModel):
 
 class WhatIf(BaseModel):
     outcome: str = "mood"; factor: str; change: float = Field(allow_inf_nan=False); window: int = 30
+
+class PilotConsent(BaseModel):
+    consented: bool
+    consent_version: str = Field(min_length=1, max_length=40)
+
+class PilotEvent(BaseModel):
+    event_type: Literal[
+        "onboarding",
+        "checkin_completed",
+        "checkin_missing",
+        "experiment_started",
+        "experiment_completed",
+        "experiment_adherence",
+        "export_completed",
+        "delete_completed",
+        "safety_contact",
+    ]
+    metadata: dict = Field(default_factory=dict)
 
 def rows(uid):
     with db() as c: r = [dict(x) for x in c.execute("SELECT * FROM checkins WHERE user_id=? ORDER BY day", (uid,))]
@@ -695,12 +804,78 @@ def export(request: Request):
     uid = session_user(request)["user_id"]
     return [{**{k: r[k] for k in CH}, "d": r["day"]} for r in rows(uid)]
 
+@app.post("/api/pilot/consent")
+def pilot_consent(data: PilotConsent, request: Request):
+    uid = session_user(request)["user_id"]
+    if not data.consented:
+        raise HTTPException(400, "Pilot consent must be affirmative")
+    with db() as c:
+        c.execute(
+            "INSERT OR REPLACE INTO pilot_consent"
+            "(user_id,consented,consented_at,consent_version) VALUES (?,?,?,?)",
+            (
+                uid,
+                1,
+                dt.datetime.now(dt.timezone.utc).isoformat(),
+                data.consent_version,
+            ),
+        )
+    return {
+        "consented": True,
+        "consent_version": data.consent_version,
+        "status": "pilot_consent_recorded",
+    }
+
+@app.get("/api/pilot/status")
+def pilot_status(request: Request):
+    uid = session_user(request)["user_id"]
+    quality = data_quality(uid, 21)
+    with db() as c:
+        consent = c.execute(
+            "SELECT consented,consented_at,consent_version "
+            "FROM pilot_consent WHERE user_id=?",
+            (uid,),
+        ).fetchone()
+        event_count = c.execute(
+            "SELECT COUNT(*) FROM pilot_events WHERE user_id=?",
+            (uid,),
+        ).fetchone()[0]
+    return {
+        "consent": dict(consent) if consent else None,
+        "checkin_quality": quality,
+        "pilot_event_count": event_count,
+        "real_user_results": False,
+        "pilot_status": "framework_ready_not_recruiting",
+        "disclaimer": "No real-user pilot results or participant counts are claimed.",
+    }
+
+@app.post("/api/pilot/events")
+def pilot_event(data: PilotEvent, request: Request):
+    uid = session_user(request)["user_id"]
+    if len(json.dumps(data.metadata)) > 4096:
+        raise HTTPException(400, "Pilot event metadata is too large")
+    with db() as c:
+        c.execute(
+            "INSERT INTO pilot_events(user_id,event_type,occurred_at,metadata_json) "
+            "VALUES (?,?,?,?)",
+            (
+                uid,
+                data.event_type,
+                dt.datetime.now(dt.timezone.utc).isoformat(),
+                json.dumps(data.metadata, sort_keys=True),
+            ),
+        )
+    return {"recorded": True, "event_type": data.event_type}
+
 @app.delete("/api/user")
 def delete_user(request: Request):
     uid = session_user(request)["user_id"]
     with db() as c:
         c.execute("DELETE FROM checkins WHERE user_id=?", (uid,))
+        c.execute("DELETE FROM checkin_history WHERE user_id=?", (uid,))
         c.execute("DELETE FROM experiments WHERE user_id=?", (uid,))
+        c.execute("DELETE FROM pilot_events WHERE user_id=?", (uid,))
+        c.execute("DELETE FROM pilot_consent WHERE user_id=?", (uid,))
         c.execute("DELETE FROM sessions WHERE user_id=?", (uid,))
         c.execute("DELETE FROM users WHERE id=?", (uid,))
     EDGES.clear()
