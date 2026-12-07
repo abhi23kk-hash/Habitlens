@@ -526,6 +526,8 @@ def test_pwa_shell_routes_are_available(workspace):
     assert "/sw.js" in html.text
     assert "indexedDB" in html.text
     assert "aria-live=\"polite\"" in html.text
+    assert "exportPersonalData" in html.text
+    assert "deletePersonalAccount" in html.text
 
 
 def test_pilot_consent_events_and_status(workspace):
@@ -553,6 +555,7 @@ def test_pilot_consent_events_and_status(workspace):
     assert body["pilot_status"] == "framework_ready_not_recruiting"
     assert body["real_user_results"] is False
     assert body["pilot_event_count"] == 1
+    assert body["pilot_event_types"] == [{"event_type": "onboarding", "count": 1}]
     assert body["consent"]["consent_version"] == "pilot-v1"
 
 

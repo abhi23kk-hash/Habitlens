@@ -840,10 +840,18 @@ def pilot_status(request: Request):
             "SELECT COUNT(*) FROM pilot_events WHERE user_id=?",
             (uid,),
         ).fetchone()[0]
+        event_types = [
+            dict(r) for r in c.execute(
+                "SELECT event_type, COUNT(*) AS count "
+                "FROM pilot_events WHERE user_id=? GROUP BY event_type",
+                (uid,),
+            )
+        ]
     return {
         "consent": dict(consent) if consent else None,
         "checkin_quality": quality,
         "pilot_event_count": event_count,
+        "pilot_event_types": event_types,
         "real_user_results": False,
         "pilot_status": "framework_ready_not_recruiting",
         "disclaimer": "No real-user pilot results or participant counts are claimed.",

@@ -139,7 +139,7 @@ return(full?`<div class="mut" style="margin:-2px 0 10px 0">Estimates are loaded 
 const NAV=[['dashboard','Dashboard','n_home'],['checkin','Daily Check-in','n_cal'],['insights','Insights & Analysis','n_bar']],QT={dashboard:'Understand Your Mind<br>Through Your Daily Habits',checkin:'Small daily inputs,<br>meaningful insights.',insights:'Understand what<br>influences your mood<br>and anxiety.'};
 const dt=()=>new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'});
 const dpill=`<span class="dp">${x('d_cal',24)}${dt()}</span>`;
-function modeControls(){return MODE==='demo'?`<span class="demoBadge">SYNTHETIC DEMO DATA</span><button class="modeBtn" onclick="switchToPersonal()">Switch to Personal</button>`:`<button class="modeBtn" onclick="tryDemo()">Try Demo Mode</button>`}
+function modeControls(){return MODE==='demo'?`<span class="demoBadge">SYNTHETIC DEMO DATA</span><button class="modeBtn" onclick="switchToPersonal()">Switch to Personal</button>`:`<button class="modeBtn" onclick="tryDemo()">Try Demo Mode</button><button class="modeBtn" onclick="exportPersonalData()">Export Data</button><button class="modeBtn" onclick="deletePersonalAccount()">Delete Account</button>`}
 function shell(pg,t,sub,body,ex='',hi=''){return`<aside><div class="brand">${x('lotus',66)}<b>BETTER<br>HEALTH</b></div><div class="tag">Personal Mental Wellness</div><nav>${NAV.map(n=>`<a href="#${n[0]}" class="${n[0]==pg?'on':''}">${x(n[2],26)}${n[1]}</a>`).join('')}</nav><div class="scene">${x('scene',240)}<div class="quote">${QT[pg]}</div></div></aside><main><header>${hi}<div><h1>${t}</h1><p>${sub}</p></div><span class="sp"></span>${ex}${modeControls()}</header>${MODE==='demo'?'<div class="demoBanner">SYNTHETIC DEMO DATA — Generated examples for demonstration only. Not personal data or scientific findings.</div>':''}${body}</main>`}
 function dash(){OUT='mood';const e=E(),h=new Date().getHours(),gr=h<12?'Morning':h<17?'Afternoon':'Evening';
 if(!D.length){const collected=SERVER_INSIGHTS?.days??0,needed=Math.max(MIN_DAYS-collected,0);return shell('dashboard',`Good ${gr}, Abhishek! &#128075;`,'Track your daily habits, see what influences your mood and anxiety, and get personalized insights.',`<div class="card"><h3>Welcome to your wellness dashboard</h3><div class="mut" style="margin-top:8px">Add your first personal check-in to begin. ${collected} days collected; ${needed} more complete days are needed for personal insights.</div><a class="btn" style="margin-top:14px" href="#checkin">+ Daily Check-in</a></div>`,`${dpill}<a class="btn" href="#checkin">+ Daily Check-in</a>`)}
@@ -275,6 +275,36 @@ async function tryDemo(){
 async function switchToPersonal(){
   MODE='personal';D=[];SERVER_INSIGHTS=null;WHATIF_RESULT=null;MODEL_PREDICTION=null;MODEL_PROFILE={};API_READY=false;document.getElementById('app').innerHTML='';
   await loadApiData();
+}
+async function exportPersonalData(){
+  if(MODE==='demo')return;
+  try{
+    const response=await fetch('/api/export');
+    if(!response.ok)throw new Error(responseError(response,await response.json()));
+    const records=await response.json();
+    const blob=new Blob([JSON.stringify(records,null,2)],{type:'application/json'});
+    const url=URL.createObjectURL(blob);
+    const link=document.createElement('a');
+    link.href=url;
+    link.download='habitlens-personal-data.json';
+    document.body.appendChild(link);
+    link.click();
+    link.remove();
+    URL.revokeObjectURL(url);
+  }catch(error){
+    alert(`Export failed: ${error.message}`);
+  }
+}
+async function deletePersonalAccount(){
+  if(MODE==='demo')return;
+  if(!confirm('Delete your account and all personal check-ins, history, experiments and pilot records? This cannot be undone.'))return;
+  try{
+    const response=await fetch('/api/user',{method:'DELETE'});
+    if(!response.ok)throw new Error(responseError(response,await response.json()));
+    await loadApiData();
+  }catch(error){
+    alert(`Account deletion failed: ${error.message}`);
+  }
 }
 async function refreshServerInsights(){
   SERVER_INSIGHTS=null;INSIGHT_ERROR='';INSIGHT_LOADING=true;
