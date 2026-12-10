@@ -39,6 +39,10 @@ table{width:100%;border-collapse:collapse}th{font-size:13px;font-weight:600;text
 #authBox h2{margin:0 0 6px;font-size:24px}#authBox p{margin:0 0 18px;color:var(--mut)}
 .authField{display:grid;gap:6px;margin-bottom:12px}.authField label{font-weight:700;font-size:13px}.authField input{border:1px solid #ddd5f3;border-radius:10px;padding:12px;font:inherit;color:var(--tx)}
 .authActions{display:flex;gap:8px;align-items:center;margin-top:16px}.authActions button{flex:1}.authLink{border:0;background:none;color:var(--pri);font:inherit;font-weight:700;cursor:pointer}
+.experimentCreate{padding:24px clamp(18px,3vw,34px);margin-bottom:20px}.experimentCreate h3{font-size:25px;margin-bottom:8px}.experimentIntro{font-size:15px;line-height:1.6;margin:0 0 22px;max-width:1000px}.experimentFields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:18px 22px;margin-bottom:22px}.experimentFields label{display:grid;align-content:start;gap:8px;color:var(--tx);font-size:15px;font-weight:650}.experimentFields input,.experimentFields select,.experimentFields textarea,.adherenceForm select{width:100%;min-width:0;min-height:48px;border:1px solid #dcd3f1;border-radius:12px;padding:11px 14px;background:#fff;color:var(--tx);font:500 16px/1.45 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;box-shadow:0 2px 6px #30205d0a}.experimentFields input:focus,.experimentFields select:focus,.experimentFields textarea:focus,.adherenceForm select:focus{border-color:var(--pri);outline:3px solid #815bd426}.experimentFields textarea{min-height:108px;resize:vertical}.experimentFields .experimentPlan{grid-column:1/-1}.experimentCreate>.btn{font-size:16px;padding:14px 22px}.experimentMessage{min-height:20px;margin-top:10px;font-size:14px}.experimentHeading{margin:28px 0 14px;font-size:23px}.experimentList{display:grid;gap:16px}.experimentCard{padding:22px 24px}.experimentCard .ch{margin-bottom:12px}.experimentCard h3{font-size:22px}.experimentStatus{display:inline-flex;align-items:center;border-radius:999px;padding:7px 12px;background:#f0ecfb;color:#5d43a8;font-size:14px;font-weight:700;text-transform:capitalize}.experimentPlanText{font-size:16px;line-height:1.55;margin:10px 0}.experimentMeta{font-size:14px;margin:6px 0 12px}.experimentResult{font-size:15px;line-height:1.5;margin:12px 0}.experimentCard details{border-top:1px solid #eee8f8;padding-top:13px;margin-top:14px}.experimentCard summary{cursor:pointer;color:#513b94;font-size:15px;font-weight:700}.experimentCard ol{margin:12px 0 0;padding-left:28px;display:grid;gap:7px;font-size:15px;line-height:1.45}.adherenceForm{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin-top:16px;padding:14px;border-radius:14px;background:#f7f4fd}.adherenceForm>label{font-size:14px;font-weight:600}.adherenceForm .adherenceCheck{display:inline-flex;align-items:center;gap:8px}.adherenceForm input[type=checkbox]{width:18px;height:18px;accent-color:var(--pri)}.adherenceForm select{width:auto;min-width:150px}.adherenceForm .btn{font-size:14px}.experimentEmpty{font-size:15px;padding:20px}
+@media(max-width:640px){.experimentCreate{padding:20px 16px}.experimentFields{grid-template-columns:1fr;gap:15px}.experimentFields .experimentPlan{grid-column:auto}.experimentFields label{font-size:15px}.experimentCard{padding:18px 16px}.experimentCard .ch{align-items:flex-start;flex-wrap:wrap}.experimentCard h3{font-size:20px}.experimentStatus{margin-left:auto}.adherenceForm{align-items:stretch}.adherenceForm select,.adherenceForm .btn{width:100%}}
+.pilotLayout{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.8fr);gap:18px;align-items:start}.pilotCard{padding:24px}.pilotCard h3{font-size:23px;margin-bottom:12px}.pilotIntro{font-size:15px;line-height:1.6;margin:0 0 18px}.pilotNotice{padding:18px;border:1px solid #e7def8;border-radius:16px;background:#f8f5ff;font-size:15px;line-height:1.55}.pilotNotice p{margin:10px 0 0}.pilotNotice.pilotDisabled{border-color:#f0d7a1;background:#fff9e9}.pilotNotice.pilotConsentRecorded{border-color:#cfead8;background:#effaf2}.pilotBadge{display:inline-flex;align-items:center;border-radius:999px;padding:7px 12px;background:#e9e1fa;color:#593e9c;font-size:13px;font-weight:750}.pilotDisabled .pilotBadge{background:#ffedc5;color:#795500}.pilotConsentRecorded .pilotBadge{background:#d9f2df;color:#23613a}.pilotConsentText{margin:12px 0;padding:14px;border:1px solid #e9e2f5;border-radius:12px;background:#fff;white-space:pre-wrap;overflow-wrap:anywhere;font:15px/1.6 Inter,system-ui,-apple-system,"Segoe UI",Roboto,sans-serif}.pilotAgree{display:flex;align-items:flex-start;gap:10px;margin:16px 0;color:var(--tx);font-size:15px;line-height:1.5}.pilotAgree input{width:19px;height:19px;margin:2px 0 0;flex:none;accent-color:var(--pri)}.pilotConsent .btn{font-size:15px;padding:13px 20px}.pilotSafety{margin:18px 0 0;font-size:14px;line-height:1.55}.pilotState{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;margin:2px 0 16px}.pilotState strong{font-size:15px}.pilotState span{color:var(--mut);font-size:13px}.pilotState .pilotBadge{color:#593e9c}.pilotCount{display:flex;align-items:baseline;gap:8px;padding:14px 16px;border-radius:14px;background:#f3effc;margin:12px 0 18px}.pilotCount strong{font-size:30px;line-height:1;color:var(--pri)}.pilotCount span{font-size:14px;color:#4c4770}.pilotEvents{list-style:none;padding:0;margin:0;display:grid;gap:8px}.pilotEvents li{display:flex;justify-content:space-between;gap:12px;padding:11px 13px;border-radius:12px;background:#f8f6fc;font-size:14px}.pilotEvents li b{font-size:15px;color:#513b94}.pilotEmpty{color:var(--mut);font-size:14px;padding:10px 0}.pilotDisclaimer{font-size:13px;line-height:1.5;margin:16px 0 0}
+@media(max-width:900px){.pilotLayout{grid-template-columns:1fr}.pilotCard{padding:20px}}
 @media(max-width:900px){#app{display:block}aside{position:fixed;bottom:0;top:auto;left:0;right:0;width:auto;height:auto;flex-direction:row;padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px));z-index:5;background:#f4eefe;border-top:1px solid var(--bd)}aside .brand,aside .tag,aside .scene{display:none}nav{display:flex;width:100%}nav a{flex:1;flex-direction:column;font-size:11px;gap:2px;margin:0;padding:6px;height:auto;text-align:center}main{padding:14px 12px 96px}.g4{grid-template-columns:1fr 1fr}.gd1,.gd2,.gi1,.gi2,.gc{grid-template-columns:1fr}header h1{font-size:24px}.f .c{justify-content:flex-start}}
 
 .x-lotus{background-image:url(data:image/png;base64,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);aspect-ratio:94/70}
@@ -108,6 +112,7 @@ const SQ=['Poor','Fair','Good','Excellent'],AB=['None','< 15 min','15 – 30 min
 let D=[],N=30,wf={f:'sleep',i:0},ci={mood:4,anx:2,sleep:6.8,sq:2,stress:3.6,ab:3,screen:4.5,sb:2,caf:2};
 let SERVER_INSIGHTS=null,INSIGHT_ERROR='',INSIGHT_LOADING=false,MODEL_METRICS=null,GLOBAL_SHAP=null,MODEL_PREDICTION=null,MODEL_PROFILE={},WHATIF_RESULT=null,WHATIF_ERROR='',WHATIF_LOADING=false,API_READY=false,API_ERROR='',MODE='personal',MODEL_ERROR='';
 const MIN_DAYS=21;
+let EXPERIMENTS=[],EXPERIMENT_ERROR='',PILOT_CONFIG={enabled:false,consent_text:'',consent_version:null},PILOT_STATUS=null,PILOT_ERROR='';
 const iso=d=>d.toLocaleDateString('en-CA'),sg=v=>(v>=0?'+':'−')+Math.abs(v).toFixed(2),av=(a,k)=>a.reduce((s,r)=>s+r[k],0)/(a.length||1);
 D=[];
 let OUT='mood';
@@ -136,7 +141,7 @@ function whatif(e,full){const f=full?wf.f:'sleep';wf.f=f;const o=OPT[f],it=Math.
 const sel=`<span class="sel"><select onchange="wf.i=+this.value;requestWhatIf();go()">${o.map((q,i)=>`<option value="${i}" ${i==it?'selected':''}>${q[0]}${sfx}</option>`).join('')}</select></span>`;
 const result=WHATIF_LOADING?'<div class="mut" style="margin-top:12px">Loading estimate…</div>':WHATIF_ERROR?`<div class="mut" style="margin-top:12px">${WHATIF_ERROR}</div>`:current?`<div class="res ${current.change*(OUT=='anx'?-1:1)<0?'neg':''}">${x(current.change*(OUT=='anx'?-1:1)<0?'i_dn':'r_up',50)}<div><div class="c" style="font-size:15px">Estimated change in next-day ${OUT=='anx'?'anxiety':'mood'}</div><b>${f2(current.change)}</b> <span class="c">(95% CrI: ${f2(current.lo)} to ${f2(current.hi)})</span></div></div><div class="mut" style="margin-top:8px">${current.note}</div>`:'<div class="mut" style="margin-top:12px">Choose a change to request an estimate from the backend.</div>';
 return(full?`<div class="mut" style="margin:-2px 0 10px 0">Estimates are loaded from your selected data source.</div><div class="wi"><span style="width:104px">I will change</span><span class="sel"><i class="x x-g_${f=='act'?'act':f=='soc'?'soc':f}" style="width:26px"></i><select onchange="wf.f=this.value;wf.i=0;requestWhatIf();go()">${FK.map(k=>`<option value="${k}" ${k==f?'selected':''}>${PL[k][3]}</option>`).join('')}</select></span></div><div class="wi"><span style="width:104px">by</span>${sel}</div>`:`<div class="mut" style="margin:-4px 0 14px 54px">Estimate based on the selected data and server analysis.</div><div class="wi">If I increase <b>sleep</b> by ${sel}</div>`)+result}
-const NAV=[['dashboard','Dashboard','n_home'],['checkin','Daily Check-in','n_cal'],['insights','Insights & Analysis','n_bar']],QT={dashboard:'Understand Your Mind<br>Through Your Daily Habits',checkin:'Small daily inputs,<br>meaningful insights.',insights:'Understand what<br>influences your mood<br>and anxiety.'};
+const NAV=[['dashboard','Dashboard','n_home'],['checkin','Daily Check-in','n_cal'],['insights','Insights & Analysis','n_bar'],['experiments','Experiments','n_cal'],['pilot','Pilot','n_bar']],QT={dashboard:'Understand Your Mind<br>Through Your Daily Habits',checkin:'Small daily inputs,<br>meaningful insights.',insights:'Understand what<br>influences your mood<br>and anxiety.',experiments:'Plan a careful<br>personal experiment.',pilot:'Participation is<br>always optional.'};
 const dt=()=>new Date().toLocaleDateString('en-US',{weekday:'short',month:'short',day:'numeric',year:'numeric'});
 const dpill=`<span class="dp">${x('d_cal',24)}${dt()}</span>`;
 function modeControls(){return MODE==='demo'?`<span class="demoBadge">SYNTHETIC DEMO DATA</span><button class="modeBtn" onclick="switchToPersonal()">Switch to Personal</button>`:`<button class="modeBtn" onclick="tryDemo()">Try Demo Mode</button><button class="modeBtn" onclick="exportPersonalData()">Export Data</button><button class="modeBtn" onclick="deletePersonalAccount()">Delete Account</button>`}
@@ -249,6 +254,8 @@ async function loadApiData(){
     document.getElementById('authOverlay').style.display='none';
     await refreshServerInsights();
     await loadModelData();
+    await Promise.all([loadExperiments(),loadPilotData()]);
+    go();
   }catch(e){
     API_READY=false;
     API_ERROR=`Personal data could not be loaded: ${e.message}`;
@@ -257,6 +264,7 @@ async function loadApiData(){
 }
 async function tryDemo(){
   MODE='demo';D=[];SERVER_INSIGHTS=null;WHATIF_RESULT=null;MODEL_PREDICTION=null;MODEL_PROFILE={};API_READY=false;
+  EXPERIMENTS=[];PILOT_STATUS=null;
   try{
     const response=await fetch('/api/demo/state');
     const body=await response.json();
@@ -278,27 +286,34 @@ async function switchToPersonal(){
 }
 async function exportPersonalData(){
   if(MODE==='demo')return;
+  let downloaded=false;
   try{
     const response=await fetch('/api/export');
     if(!response.ok)throw new Error(responseError(response,await response.json()));
     const records=await response.json();
-    const blob=new Blob([JSON.stringify(records,null,2)],{type:'application/json'});
+    const queued=await getQueuedCheckins();
+    const recordsByDay=new Map(records.map(record=>[record.d,record]));
+    queued.forEach(record=>recordsByDay.set(record.d,record));
+    const blob=new Blob([JSON.stringify([...recordsByDay.values()],null,2)],{type:'application/json'});
     const url=URL.createObjectURL(blob);
     const link=document.createElement('a');
     link.href=url;
     link.download='habitlens-personal-data.json';
     document.body.appendChild(link);
     link.click();
+    downloaded=true;
     link.remove();
     URL.revokeObjectURL(url);
+    await sendPilotEvent('export_completed',{format:'json'});
   }catch(error){
-    alert(`Export failed: ${error.message}`);
+    alert(`${downloaded?'Export downloaded, but pilot event recording failed':'Export failed'}: ${error.message}`);
   }
 }
 async function deletePersonalAccount(){
   if(MODE==='demo')return;
   if(!confirm('Delete your account and all personal check-ins, history, experiments and pilot records? This cannot be undone.'))return;
   try{
+    await clearQueuedCheckins();
     const response=await fetch('/api/user',{method:'DELETE'});
     if(!response.ok)throw new Error(responseError(response,await response.json()));
     await loadApiData();
@@ -326,6 +341,14 @@ async function refreshServerInsights(){
 async function requestWhatIf(){
   WHATIF_RESULT=null;WHATIF_ERROR='';WHATIF_LOADING=true;
   if(!API_READY){WHATIF_LOADING=false;return}
+  if(SERVER_INSIGHTS?.status!=='ok'){
+    WHATIF_ERROR=SERVER_INSIGHTS?.message||INSIGHT_ERROR||'What-If estimates require enough complete, varied check-ins.';
+    WHATIF_LOADING=false;go();return;
+  }
+  if(!Object.prototype.hasOwnProperty.call(SERVER_INSIGHTS.effects||{},wf.f)){
+    WHATIF_ERROR='The selected factor has not varied enough in this period to estimate a What-If result.';
+    WHATIF_LOADING=false;go();return;
+  }
   go();
   const option=OPT[wf.f][Math.min(wf.i,OPT[wf.f].length-1)];
   const payload={outcome:OUT,factor:wf.f,change:option[1],window:N};
@@ -379,6 +402,127 @@ async function runPersonalPrediction(){
   }catch(e){MODEL_ERROR=`Prediction failed: ${e.message}`}
   go();
 }
+function htmlText(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]))}
+function localDateOffset(days){const value=new Date();value.setDate(value.getDate()+days);return`${value.getFullYear()}-${String(value.getMonth()+1).padStart(2,'0')}-${String(value.getDate()).padStart(2,'0')}`}
+async function loadExperiments(){
+  EXPERIMENTS=[];EXPERIMENT_ERROR='';
+  try{
+    const response=await fetch('/api/experiments');
+    const body=await response.json();
+    if(!response.ok)throw new Error(responseError(response,body));
+    if(!Array.isArray(body))throw new Error('Experiment response was invalid');
+    EXPERIMENTS=body;
+  }catch(error){EXPERIMENT_ERROR=error.message}
+}
+async function loadPilotData(){
+  PILOT_CONFIG={enabled:false,consent_text:'',consent_version:null};PILOT_STATUS=null;PILOT_ERROR='';
+  try{
+    const [configResponse,statusResponse]=await Promise.all([
+      fetch('/api/pilot/config'),fetch('/api/pilot/status')
+    ]);
+    const config=await configResponse.json(),status=await statusResponse.json();
+    if(!configResponse.ok)throw new Error(responseError(configResponse,config));
+    if(!statusResponse.ok)throw new Error(responseError(statusResponse,status));
+    PILOT_CONFIG=config;PILOT_STATUS=status;
+  }catch(error){PILOT_ERROR=error.message}
+}
+async function sendPilotEvent(eventType,metadata={}){
+  if(!PILOT_STATUS?.consent?.consented||PILOT_STATUS.consent.consent_version!==PILOT_CONFIG.consent_version)return;
+  const response=await fetch('/api/pilot/events',{
+    method:'POST',headers:{'Content-Type':'application/json'},
+    body:JSON.stringify({event_type:eventType,metadata})
+  });
+  const body=await response.json();
+  if(!response.ok)throw new Error(responseError(response,body));
+  PILOT_STATUS.pilot_event_count=(PILOT_STATUS.pilot_event_count||0)+1;
+  const entry=PILOT_STATUS.pilot_event_types.find(item=>item.event_type===eventType);
+  if(entry)entry.count+=1;
+  else PILOT_STATUS.pilot_event_types.push({event_type:eventType,count:1});
+}
+function experimentPage(){
+  if(MODE==='demo')return shell('experiments','Experiments','Personal schedules are available after signing in.',`<div class="card"><div class="mut">Demo mode is read-only. No experiment schedule or adherence record is created.</div></div>`);
+  const today=localDateOffset(0);
+  const cards=EXPERIMENTS.map(experiment=>{
+    const schedule=experiment.schedule||[],adherence=experiment.adherence||{};
+    const days=schedule.map((assignment,index)=>{
+      const date=new Date(`${experiment.start_day}T00:00:00.000Z`);
+      date.setUTCDate(date.getUTCDate()+index);
+      const day=date.toISOString().slice(0,10);
+      const recorded=Object.prototype.hasOwnProperty.call(adherence,day);
+      return`<li>${day}: <b>${assignment===1?'ON':'OFF'}</b> · ${recorded?(adherence[day]?'followed':'not followed'):'adherence not recorded'}</li>`;
+    }).join('');
+    const availableDays=schedule.map((_,index)=>{
+      const date=new Date(`${experiment.start_day}T00:00:00.000Z`);
+      date.setUTCDate(date.getUTCDate()+index);
+      return date.toISOString().slice(0,10);
+    }).filter(day=>day<=today&&!Object.prototype.hasOwnProperty.call(adherence,day));
+    const adherenceForm=availableDays.length
+      ?`<div class="adherenceForm"><label for="adherence-day-${experiment.id}">Record day</label><select id="adherence-day-${experiment.id}">${availableDays.map(day=>`<option value="${day}">${day}</option>`).join('')}</select><label class="adherenceCheck"><input id="adherence-followed-${experiment.id}" type="checkbox"> I followed that day’s assignment</label><button class="btn" type="button" onclick="recordExperimentAdherence(${experiment.id})">Save adherence</button></div>`
+      :'<div class="mut">No unrecorded past or current experiment days are available.</div>';
+    const result=experiment.result||{};
+    return`<div class="card experimentCard"><div class="ch"><h3>${htmlText(experiment.factor)} · ${experiment.direction>0?'increase':'decrease'}</h3><span class="sp"></span><b class="experimentStatus">${htmlText(result.status||'running')}</b></div><p class="experimentPlanText">${htmlText(experiment.plan||'No plan description recorded.')}</p><p class="mut experimentMeta">${experiment.start_day} to ${experiment.end_day} · ${htmlText(experiment.outcome)} outcome · randomized schedule</p><p class="experimentResult">${htmlText(result.message||'Experiment is in progress.')}</p><details><summary>View assigned schedule</summary><ol>${days}</ol></details>${adherenceForm}</div>`;
+  }).join('');
+  return shell('experiments','Experiments','A schedule is a tracking aid, not a medical recommendation.',`<div class="card experimentCreate"><h3>Create a personal schedule</h3><p class="mut experimentIntro">Define a specific, safe change for ON and keep your usual routine for OFF. The app does not prescribe a dose or recommend changing medication or treatment. Discuss health-related changes with a qualified professional.</p><div class="experimentFields"><label>Factor<select id="experiment-factor">${FK.map(factor=>`<option value="${factor}">${htmlText(FM[factor][0])}</option>`).join('')}</select></label><label>ON assignment<select id="experiment-direction"><option value="1">Increase the selected factor</option><option value="-1">Decrease the selected factor</option></select></label><label>Outcome<select id="experiment-outcome"><option value="mood">Mood</option><option value="anx">Anxiety</option></select></label><label>Start date<input id="experiment-start" type="date" min="${today}" value="${localDateOffset(1)}"></label><label>Duration (5–70 days)<input id="experiment-days" type="number" min="5" max="70" value="14"></label><label class="experimentPlan">Specific plan<textarea id="experiment-plan" minlength="8" maxlength="280" required placeholder="Describe the exact safe change you intend to follow on ON days."></textarea></label></div><button class="btn" type="button" onclick="createExperiment()">Create randomized schedule</button><div class="mut experimentMessage" id="experiment-message">${htmlText(EXPERIMENT_ERROR)}</div></div><h2 class="experimentHeading">Your schedules</h2><div class="experimentList">${cards||'<div class="card mut experimentEmpty">No experiments have been created.</div>'}</div>`);
+}
+async function createExperiment(){
+  const plan=document.getElementById('experiment-plan').value.trim();
+  if(plan.length<8){document.getElementById('experiment-message').textContent='Enter a specific plan of at least 8 characters.';return}
+  const seed=crypto.getRandomValues(new Uint32Array(1))[0]&0x7fffffff;
+  const payload={
+    factor:document.getElementById('experiment-factor').value,
+    direction:Number(document.getElementById('experiment-direction').value),
+    outcome:document.getElementById('experiment-outcome').value,
+    start_day:document.getElementById('experiment-start').value,
+    days:Number(document.getElementById('experiment-days').value),
+    plan,seed
+  };
+  try{
+    const response=await fetch('/api/experiments',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
+    const body=await response.json();
+    if(!response.ok)throw new Error(responseError(response,body));
+    await loadExperiments();
+    go();
+  }catch(error){document.getElementById('experiment-message').textContent=error.message}
+}
+async function recordExperimentAdherence(experimentId){
+  const day=document.getElementById(`adherence-day-${experimentId}`).value;
+  const followed=document.getElementById(`adherence-followed-${experimentId}`).checked;
+  try{
+    const response=await fetch(`/api/experiments/${experimentId}/adherence`,{
+      method:'POST',headers:{'Content-Type':'application/json'},
+      body:JSON.stringify({day,followed})
+    });
+    const body=await response.json();
+    if(!response.ok)throw new Error(responseError(response,body));
+    await loadExperiments();
+    go();
+  }catch(error){EXPERIMENT_ERROR=error.message;go()}
+}
+function pilotPage(){
+  if(MODE==='demo')return shell('pilot','Pilot status','Pilot participation is only available in your signed-in personal account.',`<div class="card"><div class="mut">Demo mode is read-only. No consent or pilot events are recorded.</div></div>`);
+  const consent=PILOT_STATUS?.consent?.consented&&PILOT_STATUS.consent.consent_version===PILOT_CONFIG.consent_version;
+  const enrollment=!PILOT_CONFIG.enabled
+    ?'<div class="pilotNotice pilotDisabled"><span class="pilotBadge">Enrollment is not open</span><p>Enrollment stays disabled until the study owner configures an approved consent notice and version. You can use HabitLens without joining a pilot.</p></div>'
+    :consent
+      ?`<div class="pilotNotice pilotConsentRecorded"><span class="pilotBadge">Consent recorded</span><p>Consent version ${htmlText(PILOT_STATUS.consent.consent_version)} · ${htmlText(PILOT_STATUS.consent.consented_at)}</p></div>`
+      :`<div class="pilotNotice pilotConsent"><span class="pilotBadge">Optional participation</span><pre class="pilotConsentText">${htmlText(PILOT_CONFIG.consent_text)}</pre><label class="pilotAgree"><input id="pilot-agree" type="checkbox"> <span>I have read the consent information above and agree to participate in this optional pilot.</span></label><button class="btn" type="button" onclick="submitPilotConsent()">Record consent</button></div>`;
+  const eventRows=(PILOT_STATUS?.pilot_event_types||[]).map(item=>`<li><span>${htmlText(item.event_type.replace(/_/g,' '))}</span><b>${item.count}</b></li>`).join('');
+  const statusLabel=PILOT_STATUS?.pilot_status==='framework_ready_not_recruiting'
+    ?'Framework ready · not recruiting'
+    :PILOT_STATUS?.pilot_status||'Status unavailable';
+  return shell('pilot','Pilot status','Pilot participation is optional and is not required to use HabitLens.',`<div class="pilotLayout"><section class="card pilotCard"><h3>Consent and participation</h3><p class="mut pilotIntro">The pilot helps evaluate usability and data quality before wider use. It is separate from your personal tracking.</p>${PILOT_ERROR?`<div class="mut">Pilot status unavailable: ${htmlText(PILOT_ERROR)}</div>`:enrollment}<p class="mut pilotSafety">HabitLens is a wellness observation tool, not a diagnostic or treatment service. Participation is optional. Do not recruit participants until the study process and consent information have been reviewed and approved for your intended use.</p></section><section class="card pilotCard"><div class="pilotState"><div><h3>Your pilot records</h3><span>Study framework status</span></div><span class="pilotBadge">${htmlText(statusLabel)}</span></div><div class="pilotCount"><strong>${PILOT_STATUS?.pilot_event_count||0}</strong><span>recorded events for this account</span></div><ul class="pilotEvents">${eventRows||'<li class="pilotEmpty">No events recorded.</li>'}</ul><p class="mut pilotDisclaimer">${htmlText(PILOT_STATUS?.disclaimer||'No real-user results are claimed.')}</p></section></div>`);
+}
+async function submitPilotConsent(){
+  if(!PILOT_CONFIG.enabled||!document.getElementById('pilot-agree')?.checked){PILOT_ERROR='Read the configured notice and select the consent checkbox before continuing.';go();return}
+  try{
+    const response=await fetch('/api/pilot/consent',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({consented:true,consent_version:PILOT_CONFIG.consent_version})});
+    const body=await response.json();
+    if(!response.ok)throw new Error(responseError(response,body));
+    await loadPilotData();
+    await sendPilotEvent('onboarding',{step:'consent'});
+    go();
+  }catch(error){PILOT_ERROR=error.message;go()}
+}
 function openCheckinQueue(){
   return new Promise((resolve,reject)=>{
     const request=indexedDB.open('HabitLensOffline',1);
@@ -397,6 +541,31 @@ async function queueCheckin(record){
   });
   db.close();
 }
+async function getQueuedCheckins(){
+  if(!('indexedDB' in window))return [];
+  const db=await openCheckinQueue();
+  try{
+    return await new Promise((resolve,reject)=>{
+      const tx=db.transaction('pending_checkins','readonly');
+      const request=tx.objectStore('pending_checkins').getAll();
+      request.onsuccess=()=>resolve(request.result);
+      request.onerror=()=>reject(request.error);
+    });
+  }finally{db.close()}
+}
+async function clearQueuedCheckins(){
+  if(!('indexedDB' in window))return;
+  const db=await openCheckinQueue();
+  try{
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction('pending_checkins','readwrite');
+      tx.objectStore('pending_checkins').clear();
+      tx.oncomplete=resolve;
+      tx.onerror=()=>reject(tx.error);
+      tx.onabort=()=>reject(tx.error||new Error('Offline check-in queue could not be cleared'));
+    });
+  }finally{db.close()}
+}
 async function flushCheckinQueue(){
   if(!API_READY||MODE==='demo'||!navigator.onLine)return;
   const db=await openCheckinQueue();
@@ -406,29 +575,43 @@ async function flushCheckinQueue(){
     request.onsuccess=()=>resolve(request.result);
     request.onerror=()=>reject(request.error);
   });
+  let synced=0;
+  let syncError='';
   for(const record of records){
     try{
       const response=await fetch('/api/checkin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(record)});
-      if(!response.ok)continue;
+      if(!response.ok){
+        const body=await response.json();
+        syncError=responseError(response,body);
+        break;
+      }
       await new Promise((resolve,reject)=>{
         const tx=db.transaction('pending_checkins','readwrite');
         tx.objectStore('pending_checkins').delete(record.d);
         tx.oncomplete=resolve;
         tx.onerror=()=>reject(tx.error);
       });
-    }catch(e){break}
+      synced++;
+    }catch(error){syncError=error.message;break}
   }
   db.close();
+  if(syncError)alert(`Offline check-in sync failed: ${syncError}`);
+  if(synced){
+    try{await sendPilotEvent('offline_sync_completed',{count:synced})}
+    catch(error){alert(`Offline check-ins synced, but pilot event recording failed: ${error.message}`)}
+  }
   await loadApiData();
 }
 async function save(){
   if(MODE==='demo')return;
   const r={d:iso(new Date()),mood:ci.mood,anx:ci.anx,sleep:ci.sleep,stress:ci.stress,act:AM[ci.ab],screen:ci.screen,soc:ci.sb,caf:ci.caf,sq:ci.sq};
   const t=document.getElementById('toast');
+  let savedToServer=false;
   try{
     const response=await fetch('/api/checkin',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(r)});
     const result=await response.json();
     if(!response.ok) throw new Error(responseError(response,result));
+    savedToServer=true;
     const stateResponse=await fetch('/api/state');
     if(!stateResponse.ok) throw new Error('Check-in saved, but data refresh failed');
     D=await stateResponse.json();
@@ -437,19 +620,24 @@ async function save(){
     t.textContent='Saved';
     location.hash='#dashboard';
   }catch(e){
-    try{
-      await queueCheckin(r);
-      t.textContent='Saved offline — will sync when the connection returns';
-    }catch(queueError){
-      t.textContent=`Save failed: ${e.message}`;
+    if(savedToServer){
+      t.textContent=`Check-in saved, but follow-up failed: ${e.message}`;
+    }else{
+      try{
+        await queueCheckin(r);
+        t.textContent='Saved offline — will sync when the connection returns';
+      }catch(queueError){
+        t.textContent=`Save failed: ${e.message}; offline queue failed: ${queueError.message}`;
+      }
     }
   }
   t.style.display='block';
   setTimeout(()=>t.style.display='none',1800);
 }
-function go(){if(!API_READY){if(MODE==='personal')showAuth(registering);document.getElementById('app').innerHTML='';return}const p=(location.hash||'#dashboard').slice(1);document.getElementById('app').innerHTML=({dashboard:dash,checkin,insights}[p]||dash)()}
+function go(){if(!API_READY){if(MODE==='personal')showAuth(registering);document.getElementById('app').innerHTML='';return}const p=(location.hash||'#dashboard').slice(1);document.getElementById('app').innerHTML=({dashboard:dash,checkin,insights,experiments:experimentPage,pilot:pilotPage}[p]||dash)()}
 if('indexedDB' in window){addEventListener('online',()=>flushCheckinQueue())}
-if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').catch(()=>{})}
+if('serviceWorker' in navigator){navigator.serviceWorker.register('/sw.js').then(registration=>registration.update()).catch(error=>console.error('Service worker registration failed',error))}
+addEventListener('appinstalled',()=>sendPilotEvent('pwa_installed').catch(error=>alert(`PWA install event recording failed: ${error.message}`)));
 if(navigator.storage?.persist){navigator.storage.persist().catch(()=>false)}
 addEventListener('hashchange',()=>{if((location.hash||'#dashboard')==='#dashboard')OUT='mood';refreshServerInsights();go();scrollTo(0,0)});go();loadApiData();
 </script></body></html>

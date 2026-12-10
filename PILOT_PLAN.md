@@ -6,11 +6,13 @@ This is a preparation document only. No real-user participant counts, outcomes, 
 
 The app exposes pilot framework operations:
 
+- `GET /api/pilot/config` (enrollment is disabled until the owner configures the approved notice and version)
 - `POST /api/pilot/consent`
 - `GET /api/pilot/status`
 - `POST /api/pilot/events`
 
 These records support consent and operational pilot tracking. They do not create real-user evidence or calibration results.
+The frontend records consent only after the configured notice is shown and the user affirmatively agrees. Check-in, experiment, adherence, and export events are recorded by the backend only for consented accounts.
 
 ## Purpose
 

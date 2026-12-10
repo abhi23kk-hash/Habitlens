@@ -1,5 +1,6 @@
 import sqlite3
 import datetime as dt
+import json
 import math
 import pytest
 from fastapi.testclient import TestClient
@@ -145,7 +146,7 @@ def test_migrations_are_idempotent(workspace):
         count = connection.execute(
             "SELECT COUNT(*) FROM schema_migrations"
         ).fetchone()[0]
-    assert count == 5
+    assert count == 6
 
 
 def test_demo_mode_is_labelled_deterministic_and_not_persisted(workspace):
@@ -245,6 +246,12 @@ def test_demo_analysis_and_whatif_use_synthetic_api_source(workspace):
     assert body["evidence_safeguards"]["block_bootstrap"]["block"] == 5
     assert body["evidence_safeguards"]["block_bootstrap"]["refits"] == 500
     assert body["evidence_safeguards"]["benjamini_hochberg"]["q"] == 0.10
+    assert body["evidence_safeguards"]["benjamini_hochberg"]["family"] == {
+        "scope": "one user, one outcome, one analysis window",
+        "outcome": "mood",
+        "window_days": 30,
+        "factors": ["sleep", "stress", "act", "screen", "soc", "caf"],
+    }
 
     estimate = client.post(
         "/api/demo/whatif",
@@ -325,8 +332,34 @@ def test_frontend_uses_api_whatif_and_does_not_invent_profile_values(workspace):
     assert "'/api/whatif'" in html
     assert "'/api/demo/whatif'" in html
     assert "/api/demo/state" in html
+    assert "SERVER_INSIGHTS?.status!=='ok'" in html
     assert "gender:'Not specified'" not in html
     assert "age:30" not in html
+
+
+def test_frontend_exposes_experiment_and_gated_pilot_flows(workspace):
+    _, client = workspace
+    html = client.get("/").text
+
+    assert "async function createExperiment()" in html
+    assert "async function recordExperimentAdherence(" in html
+    assert "fetch('/api/experiments'" in html
+    assert ".experimentFields input,.experimentFields select,.experimentFields textarea" in html
+    assert "font:500 16px/1.45 Inter" in html
+    assert "class=\"card experimentCard\"" in html
+    assert "class=\"experimentStatus\"" in html
+    assert "fetch('/api/pilot/config')" in html
+    assert "async function submitPilotConsent()" in html
+    assert "async function getQueuedCheckins()" in html
+    assert "async function clearQueuedCheckins()" in html
+    assert "sendPilotEvent('offline_sync_completed'" in html
+    assert "addEventListener('appinstalled'" in html
+    assert "Pilot participation is optional" in html
+    assert ".pilotLayout" in html
+    assert ".pilotNotice" in html
+    assert ".pilotConsentText" in html
+    assert "class=\"card pilotCard\"" in html
+    assert "Enrollment is not open" in html
 
 
 def test_checkin_rejects_future_dates(workspace):
@@ -346,6 +379,34 @@ def test_checkin_rejects_future_dates(workspace):
     assert response.status_code == 400
     assert "Future-dated" in response.json()["detail"]
     assert client.get("/api/state").json() == []
+
+
+@pytest.mark.parametrize(
+    ("field", "value"),
+    [
+        ("mood", 6),
+        ("anx", 0),
+        ("sleep", 15),
+        ("sq", 4),
+        ("stress", 0),
+        ("act", 301),
+        ("screen", 19),
+        ("soc", 4),
+        ("caf", 16),
+    ],
+)
+def test_checkin_rejects_out_of_range_values(workspace, field, value):
+    _, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Range User", "email": "range@example.com", "password": "test-password-123"},
+    )
+    payload = {
+        "mood": 4, "anx": 2, "sleep": 7, "sq": 2, "stress": 3,
+        "act": 30, "screen": 4, "soc": 1, "caf": 1,
+    }
+    payload[field] = value
+    assert client.post("/api/checkin", json=payload).status_code == 422
 
 
 def test_duplicate_checkin_updates_existing_record_and_keeps_history(workspace):
@@ -376,6 +437,63 @@ def test_duplicate_checkin_updates_existing_record_and_keeps_history(workspace):
             (day,),
         ).fetchone()[0]
     assert history_count == 2
+
+
+def test_export_contains_only_authenticated_users_personal_data(workspace):
+    server, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={
+            "name": "Export A",
+            "email": "export-a@example.com",
+            "password": "test-password-123",
+        },
+    )
+    client.post(
+        "/api/checkin",
+        json={
+            "d": dt.date.today().isoformat(),
+            "mood": 4,
+            "anx": 2,
+            "sleep": 7.5,
+            "sq": 3,
+            "stress": 3,
+            "act": 45,
+            "screen": 3,
+            "soc": 2,
+            "caf": 1,
+        },
+    )
+    start = dt.date.today() + dt.timedelta(days=1)
+    client.post(
+        "/api/experiments",
+        json={
+            "factor": "sleep",
+            "outcome": "mood",
+            "direction": 1,
+            "plan": "Increase sleep by 30 minutes",
+            "start_day": start.isoformat(),
+            "days": 14,
+            "seed": 42,
+        },
+    )
+
+    client.post("/api/auth/logout")
+    client.post(
+        "/api/auth/register",
+        json={
+            "name": "Export B",
+            "email": "export-b@example.com",
+            "password": "test-password-456",
+        },
+    )
+    exported = client.get("/api/export")
+    assert exported.status_code == 200
+    body = exported.json()
+    assert body["export_version"] == 1
+    assert body["checkins"] == []
+    assert body["checkin_history"] == []
+    assert body["experiments"] == []
 
 
 def test_data_quality_reports_missing_days(workspace):
@@ -424,6 +542,29 @@ def test_pcmci_rejects_insufficient_or_constant_data():
     assert engine.pcmci_edges(short) == []
 
 
+def test_pcmci_diagnostics_report_sufficiency_missingness_and_causality():
+    import numpy as np
+    import pandas as pd
+    import engine
+
+    rng = np.random.default_rng(81427)
+    frame = pd.DataFrame(
+        rng.normal(size=(40, len(engine.COLS))),
+        columns=engine.COLS,
+    )
+    frame.loc[3, "sleep"] = np.nan
+    frame["mood"] = 0.35 * frame["sleep"].shift(1).fillna(frame["sleep"].mean()) + rng.normal(scale=0.2, size=40)
+
+    diagnostics = engine.pcmci_diagnostics(frame)
+
+    assert diagnostics["status"] == "eligible"
+    assert diagnostics["complete_rows"] == 39
+    assert diagnostics["missing_fraction"] == 0.0031
+    assert diagnostics["constant_columns"] == []
+    assert diagnostics["tau_max"] == 2
+    assert "no causal conclusion" in diagnostics["interpretation"]
+
+
 def test_personal_diagnostics_are_explicit():
     import pandas as pd
     import engine
@@ -444,8 +585,39 @@ def test_personal_diagnostics_are_explicit():
     assert diagnostics["complete_rows"] == 21
     assert diagnostics["sufficient_data"] is True
     assert diagnostics["outcome_variation"] is True
-    assert "NOT AVAILABLE" in diagnostics["posterior_diagnostics"]
+    assert "Analytical Normal posterior" in diagnostics["posterior_diagnostics"]
+    assert "Markov-chain convergence" in diagnostics["posterior_diagnostics"]
     assert "Observational associations only" in diagnostics["causal_claim"]
+
+
+def test_longitudinal_posterior_diagnostics_and_prior_sensitivity():
+    import numpy as np
+    import pandas as pd
+    import engine
+
+    rng = np.random.default_rng(81427)
+    frame = pd.DataFrame(
+        rng.normal(size=(36, len(engine.COLS))),
+        columns=engine.COLS,
+    )
+    frame["mood"] = (
+        0.35 * frame["sleep"]
+        - 0.25 * frame["stress"]
+        + 0.20 * frame["act"]
+        + rng.normal(scale=0.25, size=len(frame))
+    )
+    prior = (np.zeros(len(engine.FK) + 1), np.ones(len(engine.FK) + 1))
+
+    diagnostics = engine.longitudinal_posterior_diagnostics(frame, "mood", prior)
+    sensitivity = diagnostics["prior_sensitivity"]
+
+    assert diagnostics["status"] == "ok"
+    assert diagnostics["complete_rows"] == 36
+    assert diagnostics["convergence"] == "not_applicable_analytical_normal_posterior"
+    assert set(diagnostics["credible_interval_widths"]) == set(engine.FK)
+    assert sensitivity["status"] == "ok"
+    assert set(sensitivity["estimates"]) == {"0.25", "1.0", "4.0"}
+    assert sensitivity["maximum_interval_midpoint_shift"] >= 0
 
 
 def test_experiment_schedule_is_balanced_seeded_and_odd_safe():
@@ -460,6 +632,27 @@ def test_experiment_schedule_is_balanced_seeded_and_odd_safe():
     assert sum(odd) in (2, 3)
 
 
+def test_experiment_diagnostics_report_balance_missingness_and_carryover():
+    import numpy as np
+    import engine
+
+    labels = [1, 1, 1, 0, 0, 0, 1, 0]
+    outcomes = np.array([4.0, 4.2, np.nan, 3.0, 3.1, 3.2, 4.1, 3.4])
+    diagnostics = engine.experiment_diagnostics(
+        labels,
+        outcomes,
+        adherence={"2026-12-01": True, "2026-12-02": True, "2026-12-03": False},
+    )
+
+    assert diagnostics["status"] == "ok"
+    assert diagnostics["allocation_balance"]["on"] == 4
+    assert diagnostics["allocation_balance"]["off"] == 4
+    assert diagnostics["valid_observations"] == 7
+    assert diagnostics["missing_observations"] == 1
+    assert diagnostics["adherence_percent"] == pytest.approx(66.7)
+    assert diagnostics["carryover_risk"] in ("low", "high")
+
+
 def test_permutation_test_is_reproducible_and_adjusted_p_uses_401():
     import engine
 
@@ -470,6 +663,23 @@ def test_permutation_test_is_reproducible_and_adjusted_p_uses_401():
     assert 1 / 401 <= first["p_value"] <= 401 / 401
 
 
+def test_permutation_test_preserves_full_schedule_with_missing_outcomes():
+    import engine
+
+    labels = [1, 1, 1, 0, 0, 0]
+    outcome = [2.0, float("nan"), 3.0, 5.0, float("nan"), 6.0]
+    first = engine.permutation_test(labels, outcome, B=400, seed=42)
+    second = engine.permutation_test(labels, outcome, B=400, seed=42)
+
+    assert first == second
+    assert first["status"] == "ok"
+    assert first["permutation_scheme"] == "fixed_count_full_schedule"
+    assert first["schedule_length"] == 6
+    assert first["schedule_on_count"] == 3
+    assert first["valid_observations"] == 4
+    assert first["on_observations"] == first["off_observations"] == 2
+
+
 def test_evidence_verdict_precedence():
     import engine
 
@@ -478,6 +688,29 @@ def test_evidence_verdict_precedence():
         21,
         metric_grade="C",
     ) == "Possible pattern — try a clearer measure."
+    assert engine.evidence_verdict(
+        21,
+        interval_lo=-1.0,
+        interval_hi=1.0,
+    ) == "No clear link yet — could be chance."
+    assert engine.evidence_verdict(
+        21,
+        interval_lo=-1.0,
+        interval_hi=1.0,
+        bh_flag=True,
+    ) == "Likely linked — worth a 6-week test."
+    assert engine.evidence_verdict(
+        21,
+        interval_lo=0.1,
+        interval_hi=0.8,
+        bh_flag=True,
+        experiment={
+            "status": "completed",
+            "p_value": 0.01,
+            "adherence_known": True,
+            "adherence_percent": 80,
+        },
+    ) == "Tested in your own experiment — this habit made a difference for you."
 
 
 def test_experiment_api_persists_seeded_schedule(workspace):
@@ -493,6 +726,7 @@ def test_experiment_api_persists_seeded_schedule(workspace):
             "factor": "sleep",
             "outcome": "mood",
             "direction": 1,
+            "plan": "Increase sleep by 30 minutes",
             "start_day": start.isoformat(),
             "days": 42,
             "seed": 81427,
@@ -503,7 +737,87 @@ def test_experiment_api_persists_seeded_schedule(workspace):
     assert len(body["schedule"]) == 42
     assert sum(body["schedule"]) == 21
     assert body["seed"] == 81427
+    assert body["plan"] == "Increase sleep by 30 minutes"
     assert body["mde"] is None or isinstance(body["mde"], float)
+    listed = client.get("/api/experiments")
+    assert listed.status_code == 200
+    assert listed.json()[0]["schedule"] == body["schedule"]
+    assert listed.json()[0]["adherence"] == {}
+
+
+def test_experiment_adherence_is_validated_and_overlaps_are_rejected(workspace):
+    _, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Adherence User", "email": "adherence@example.com", "password": "test-password-123"},
+    )
+    start = dt.date.today()
+    experiment = client.post(
+        "/api/experiments",
+        json={
+            "factor": "sleep", "outcome": "mood", "direction": 1,
+            "plan": "Increase sleep by 30 minutes",
+            "start_day": start.isoformat(), "days": 7, "seed": 42,
+        },
+    )
+    assert experiment.status_code == 200
+    experiment_id = experiment.json()["id"]
+
+    record = {
+        "day": start.isoformat(),
+        "followed": True,
+    }
+    assert client.post(
+        f"/api/experiments/{experiment_id}/adherence", json=record
+    ).status_code == 200
+    assert client.post(
+        f"/api/experiments/{experiment_id}/adherence", json=record
+    ).status_code == 409
+    assert client.post(
+        f"/api/experiments/{experiment_id}/adherence",
+        json={"day": (start + dt.timedelta(days=1)).isoformat(), "followed": True},
+    ).status_code == 400
+
+    overlapping = client.post(
+        "/api/experiments",
+        json={
+            "factor": "stress", "outcome": "mood", "direction": -1,
+            "plan": "Reduce stress using a safe daily routine",
+            "start_day": start.isoformat(), "days": 7, "seed": 43,
+        },
+    )
+    assert overlapping.status_code == 409
+
+
+def test_experiment_result_keeps_missing_schedule_positions(workspace):
+    import pandas as pd
+
+    server, _ = workspace
+    start = dt.date.today() - dt.timedelta(days=8)
+    end = start + dt.timedelta(days=5)
+    days = pd.date_range(start, end, freq="D")
+    frame = pd.DataFrame(
+        {"mood": [2.0, float("nan"), 3.0, 5.0, float("nan"), 6.0]},
+        index=days,
+    )
+    experiment = {
+        "start_day": start.isoformat(),
+        "end_day": end.isoformat(),
+        "outcome": "mood",
+        "schedule_json": "[1,1,1,0,0,0]",
+        "adherence_json": json.dumps({day.date().isoformat(): True for day in days}),
+        "random_seed": 42,
+    }
+
+    result = server.exp_result(experiment, frame)
+
+    assert result["status"] == "completed"
+    assert result["message"] == "Permutation result available; interpret it with adherence and missingness."
+    assert result["permutation_scheme"] == "fixed_count_full_schedule"
+    assert result["schedule_length"] == 6
+    assert result["schedule_on_count"] == 3
+    assert result["valid_observations"] == 4
+    assert result["missing_observations"] == 2
 
 
 def test_pwa_shell_routes_are_available(workspace):
@@ -512,10 +826,16 @@ def test_pwa_shell_routes_are_available(workspace):
     assert manifest.status_code == 200
     assert manifest.headers["content-type"].startswith("application/manifest+json")
     assert manifest.json()["display"] == "standalone"
+    assert manifest.json()["start_url"] == "/"
+    assert manifest.json()["scope"] == "/"
 
     worker = client.get("/sw.js")
     assert worker.status_code == 200
-    assert "CACHE_NAME" in worker.text
+    assert 'CACHE_NAME = "habitlens-shell-v4"' in worker.text
+    assert 'if (url.pathname === "/sw.js") return;' in worker.text
+    assert 'if (url.pathname === "/")' in worker.text
+    assert 'url.pathname.startsWith("/api/")' in worker.text
+    assert '"This API is unavailable offline."' in worker.text
 
     icon = client.get("/pwa-icon.svg")
     assert icon.status_code == 200
@@ -524,21 +844,34 @@ def test_pwa_shell_routes_are_available(workspace):
     html = client.get("/")
     assert "/manifest.webmanifest" in html.text
     assert "/sw.js" in html.text
+    assert 'name="viewport"' in html.text
+    assert 'name="theme-color"' in html.text
     assert "indexedDB" in html.text
     assert "aria-live=\"polite\"" in html.text
     assert "exportPersonalData" in html.text
     assert "deletePersonalAccount" in html.text
 
 
-def test_pilot_consent_events_and_status(workspace):
+def test_pilot_consent_events_and_status(workspace, monkeypatch):
     _, client = workspace
+    monkeypatch.setenv("BH_PILOT_CONSENT_TEXT", "Approved test consent notice")
+    monkeypatch.setenv("BH_PILOT_CONSENT_VERSION", "pilot-test-v1")
     client.post(
         "/api/auth/register",
         json={"name": "Pilot User", "email": "pilot@example.com", "password": "test-password-123"},
     )
+    assert client.get("/api/pilot/config").json() == {
+        "enabled": True,
+        "consent_text": "Approved test consent notice",
+        "consent_version": "pilot-test-v1",
+    }
+    assert client.post(
+        "/api/pilot/events",
+        json={"event_type": "onboarding", "metadata": {"step": "before-consent"}},
+    ).status_code == 403
     consent = client.post(
         "/api/pilot/consent",
-        json={"consented": True, "consent_version": "pilot-v1"},
+        json={"consented": True, "consent_version": "pilot-test-v1"},
     )
     assert consent.status_code == 200
     assert consent.json()["consented"] is True
@@ -549,23 +882,119 @@ def test_pilot_consent_events_and_status(workspace):
     )
     assert event.status_code == 200
 
+    for event_type in ("pwa_installed", "offline_sync_completed"):
+        assert client.post(
+            "/api/pilot/events",
+            json={"event_type": event_type, "metadata": {}},
+        ).status_code == 200
+
     status = client.get("/api/pilot/status")
     assert status.status_code == 200
     body = status.json()
     assert body["pilot_status"] == "framework_ready_not_recruiting"
     assert body["real_user_results"] is False
-    assert body["pilot_event_count"] == 1
-    assert body["pilot_event_types"] == [{"event_type": "onboarding", "count": 1}]
-    assert body["consent"]["consent_version"] == "pilot-v1"
+    assert body["pilot_event_count"] == 3
+    assert {event["event_type"] for event in body["pilot_event_types"]} == {
+        "onboarding",
+        "offline_sync_completed",
+        "pwa_installed",
+    }
+    assert body["consent"]["consent_version"] == "pilot-test-v1"
 
 
-def test_delete_user_purges_pilot_and_history_records(workspace):
+def test_pilot_consent_is_disabled_until_configuration_is_present(workspace, monkeypatch):
+    _, client = workspace
+    monkeypatch.delenv("BH_PILOT_CONSENT_TEXT", raising=False)
+    monkeypatch.delenv("BH_PILOT_CONSENT_VERSION", raising=False)
+    client.post(
+        "/api/auth/register",
+        json={"name": "Pilot Disabled", "email": "pilot-disabled@example.com", "password": "test-password-123"},
+    )
+
+    configuration = client.get("/api/pilot/config")
+    assert configuration.status_code == 200
+    assert configuration.json() == {
+        "enabled": False,
+        "consent_text": "",
+        "consent_version": None,
+    }
+    response = client.post(
+        "/api/pilot/consent",
+        json={"consented": True, "consent_version": "pilot-v1"},
+    )
+    assert response.status_code == 503
+
+
+def test_pilot_consent_rejects_stale_notice_version(workspace, monkeypatch):
+    _, client = workspace
+    monkeypatch.setenv("BH_PILOT_CONSENT_TEXT", "Approved test consent notice")
+    monkeypatch.setenv("BH_PILOT_CONSENT_VERSION", "pilot-v2")
+    client.post(
+        "/api/auth/register",
+        json={"name": "Pilot Version", "email": "pilot-version@example.com", "password": "test-password-123"},
+    )
+
+    response = client.post(
+        "/api/pilot/consent",
+        json={"consented": True, "consent_version": "pilot-v1"},
+    )
+    assert response.status_code == 409
+
+
+def test_consented_pilot_tracks_checkins_experiments_and_adherence(workspace, monkeypatch):
+    _, client = workspace
+    monkeypatch.setenv("BH_PILOT_CONSENT_TEXT", "Approved test consent notice")
+    monkeypatch.setenv("BH_PILOT_CONSENT_VERSION", "pilot-test-v1")
+    client.post(
+        "/api/auth/register",
+        json={"name": "Pilot Tracking", "email": "pilot-tracking@example.com", "password": "test-password-123"},
+    )
+    assert client.post(
+        "/api/pilot/consent",
+        json={"consented": True, "consent_version": "pilot-test-v1"},
+    ).status_code == 200
+    assert client.post(
+        "/api/checkin",
+        json={
+            "mood": 4, "anx": 2, "sleep": 7.5, "sq": 3, "stress": 3,
+            "act": 45, "screen": 3, "soc": 2, "caf": 1,
+        },
+    ).status_code == 200
+
+    start = dt.date.today()
+    experiment = client.post(
+        "/api/experiments",
+        json={
+            "factor": "sleep", "outcome": "mood", "direction": 1,
+            "plan": "Increase sleep by 30 minutes",
+            "start_day": start.isoformat(), "days": 7, "seed": 42,
+        },
+    )
+    assert experiment.status_code == 200
+    experiment_id = experiment.json()["id"]
+    assert client.post(
+        f"/api/experiments/{experiment_id}/adherence",
+        json={"day": start.isoformat(), "followed": True},
+    ).status_code == 200
+    assert client.get("/api/export").status_code == 200
+
+    events = client.get("/api/pilot/status").json()["pilot_event_types"]
+    assert {event["event_type"]: event["count"] for event in events} == {
+        "checkin_completed": 1,
+        "experiment_adherence": 1,
+        "experiment_started": 1,
+    }
+
+
+def test_delete_user_purges_pilot_and_history_records(workspace, monkeypatch):
     server, client = workspace
+    monkeypatch.setenv("BH_PILOT_CONSENT_TEXT", "Approved test consent notice")
+    monkeypatch.setenv("BH_PILOT_CONSENT_VERSION", "pilot-test-v1")
     client.post(
         "/api/auth/register",
         json={"name": "Delete Pilot", "email": "delete-pilot@example.com", "password": "test-password-123"},
     )
-    client.post("/api/pilot/consent", json={"consented": True, "consent_version": "pilot-v1"})
+    client.post("/api/pilot/consent", json={"consented": True, "consent_version": "pilot-test-v1"})
     client.post("/api/pilot/events", json={"event_type": "onboarding", "metadata": {}})
     client.post(
         "/api/checkin",
@@ -590,6 +1019,30 @@ def test_cross_origin_mutation_is_rejected(workspace):
         json={"name": "Cross Site", "email": "cross@example.com", "password": "test-password-123"},
     )
     assert response.status_code == 403
+    assert response.headers["X-Frame-Options"] == "DENY"
+    assert response.headers["X-Content-Type-Options"] == "nosniff"
+
+
+def test_same_origin_mutation_is_allowed(workspace):
+    _, client = workspace
+    response = client.post(
+        "/api/auth/register",
+        headers={"Origin": "http://testserver"},
+        json={"name": "Same Origin", "email": "same-origin@example.com", "password": "test-password-123"},
+    )
+    assert response.status_code == 200
+
+
+def test_rate_limit_rejection_includes_security_headers(workspace):
+    _, client = workspace
+    payload = {"email": "missing@example.com", "password": "no-such-password"}
+    for _ in range(10):
+        assert client.post("/api/auth/login", json=payload).status_code == 401
+
+    limited = client.post("/api/auth/login", json=payload)
+    assert limited.status_code == 429
+    assert limited.headers["X-Frame-Options"] == "DENY"
+    assert limited.headers["X-Content-Type-Options"] == "nosniff"
 
 
 def test_benjamini_hochberg_known_example():
@@ -599,16 +1052,85 @@ def test_benjamini_hochberg_known_example():
     assert result["hypotheses"] == 4
     assert result["largest_qualifying_rank"] == 3
     assert result["flags"] == [True, True, True, False]
+    assert result["adjusted_p_values"] == pytest.approx([0.04, 0.0533333333, 0.0533333333, 0.2])
 
 
-def test_block_bootstrap_is_seeded_and_insufficient_data_is_safe():
+def test_block_bootstrap_sensitivity_compares_three_block_lengths(monkeypatch):
+    import numpy as np
+    import pandas as pd
+    import engine
+
+    rng = np.random.default_rng(81427)
+    frame = pd.DataFrame(
+        rng.normal(size=(36, len(engine.COLS))),
+        columns=engine.COLS,
+    )
+    prior = (np.zeros(len(engine.FK) + 1), np.ones(len(engine.FK) + 1))
+
+    monkeypatch.setattr(
+        engine,
+        "effects",
+        lambda sample, outcome, prior: {
+            "sleep": {
+                "raw": float(sample["sleep"].mean()),
+                "b": float(sample["sleep"].mean()),
+            }
+        },
+    )
+    sensitivity = engine.block_bootstrap_sensitivity(
+        frame,
+        "mood",
+        "sleep",
+        prior,
+        blocks=(3, 5, 7),
+        B=20,
+        seed=19,
+    )
+
+    assert sensitivity["status"] == "ok"
+    assert sensitivity["blocks"] == [3, 5, 7]
+    assert sensitivity["refits_per_block"] == 20
+    assert len(sensitivity["results"]) == 3
+
+
+def test_block_bootstrap_success_is_reproducible_and_insufficient_data_is_safe(monkeypatch):
     import engine
     import numpy as np
+    import pandas as pd
 
     insufficient = engine.block_bootstrap_effect(
-        __import__("pandas").DataFrame(),
+        pd.DataFrame(),
         "mood",
         "sleep",
         (np.zeros(len(engine.FK)), np.ones(len(engine.FK))),
     )
     assert insufficient["status"] == "insufficient_data"
+
+    rng = np.random.default_rng(42)
+    frame = pd.DataFrame(
+        rng.normal(size=(36, len(engine.COLS))),
+        columns=engine.COLS,
+    )
+    frame["mood"] = 0.3 * frame["sleep"] - 0.2 * frame["stress"] + rng.normal(size=36)
+    prior = (np.zeros(len(engine.FK) + 1), np.ones(len(engine.FK) + 1))
+    monkeypatch.setattr(
+        engine,
+        "effects",
+        lambda sample, outcome, prior: {
+            "sleep": {
+                "raw": float(sample["sleep"].mean()),
+                "b": float(sample["sleep"].mean()),
+            }
+        },
+    )
+    first = engine.block_bootstrap_effect(
+        frame, "mood", "sleep", prior, block=5, B=20, seed=19
+    )
+    second = engine.block_bootstrap_effect(
+        frame, "mood", "sleep", prior, block=5, B=20, seed=19
+    )
+    assert first == second
+    assert first["status"] == "ok"
+    assert first["block"] == 5
+    assert first["refits"] == 20
+    assert first["valid_refits"] >= 10

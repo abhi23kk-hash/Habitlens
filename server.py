@@ -74,6 +74,9 @@ MIGRATIONS = [
         CREATE INDEX IF NOT EXISTS idx_pilot_events_user ON pilot_events(user_id);
         CREATE INDEX IF NOT EXISTS idx_pilot_events_type ON pilot_events(event_type);
     """),
+    ("006_experiment_plan", """
+        ALTER TABLE experiments ADD COLUMN plan TEXT NOT NULL DEFAULT '';
+    """),
 ]
 
 def init_db():
@@ -112,22 +115,27 @@ RATE_LIMITS = {
     "/api/checkin": (60, 60),
 }
 RATE_STATE = {}
+SECURITY_HEADERS = {
+    "X-Content-Type-Options": "nosniff",
+    "X-Frame-Options": "DENY",
+    "Referrer-Policy": "strict-origin-when-cross-origin",
+    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+}
+
+def apply_security_headers(response):
+    for name, value in SECURITY_HEADERS.items():
+        response.headers[name] = value
+    return response
 
 @app.middleware("http")
 async def security_middleware(request: Request, call_next):
-    response_headers = {
-        "X-Content-Type-Options": "nosniff",
-        "X-Frame-Options": "DENY",
-        "Referrer-Policy": "strict-origin-when-cross-origin",
-        "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
-    }
-
     if request.method in ("POST", "PUT", "PATCH", "DELETE"):
         origin = request.headers.get("origin")
         if origin:
             allowed_origins = {
                 "http://127.0.0.1:8000",
                 "http://localhost:8000",
+                str(request.base_url).rstrip("/"),
             }
             configured = os.environ.get("BH_CORS_ORIGINS")
             if configured:
@@ -135,9 +143,11 @@ async def security_middleware(request: Request, call_next):
                     value.strip() for value in configured.split(",") if value.strip()
                 )
             if origin not in allowed_origins:
-                return JSONResponse(
-                    status_code=403,
-                    content={"detail": "Cross-origin request rejected"},
+                return apply_security_headers(
+                    JSONResponse(
+                        status_code=403,
+                        content={"detail": "Cross-origin request rejected"},
+                    )
                 )
 
     limit = None
@@ -158,17 +168,17 @@ async def security_middleware(request: Request, call_next):
             if now - timestamp < window
         ]
         if len(timestamps) >= limit:
-            return JSONResponse(
-                status_code=429,
-                content={"detail": "Too many requests; retry later"},
+            return apply_security_headers(
+                JSONResponse(
+                    status_code=429,
+                    content={"detail": "Too many requests; retry later"},
+                )
             )
         timestamps.append(now)
         RATE_STATE[key] = timestamps
 
     response = await call_next(request)
-    for name, value in response_headers.items():
-        response.headers[name] = value
-    return response
+    return apply_security_headers(response)
 
 class AuthRequest(BaseModel):
     name: str = Field(min_length=1, max_length=80)
@@ -228,6 +238,7 @@ class NewExp(BaseModel):
     factor: str
     outcome: Literal["mood", "anx"] = "mood"
     direction: int = Field(ge=-1, le=1)
+    plan: str = Field(min_length=8, max_length=280)
     start_day: dt.date
     days: int = Field(ge=5, le=70, default=14)
     seed: int = Field(ge=0, le=2147483647, default=42)
@@ -268,8 +279,32 @@ class PilotEvent(BaseModel):
         "export_completed",
         "delete_completed",
         "safety_contact",
+        "pwa_installed",
+        "offline_sync_completed",
     ]
     metadata: dict = Field(default_factory=dict)
+
+def pilot_consent_configuration():
+    consent_text = os.environ.get("BH_PILOT_CONSENT_TEXT", "").strip()
+    consent_version = os.environ.get("BH_PILOT_CONSENT_VERSION", "").strip()
+    enabled = bool(consent_text and consent_version)
+    return {
+        "enabled": enabled,
+        "consent_text": consent_text if enabled else "",
+        "consent_version": consent_version if enabled else None,
+    }
+
+def record_pilot_event(connection, user_id, event_type, metadata):
+    connection.execute(
+        "INSERT INTO pilot_events(user_id,event_type,occurred_at,metadata_json) "
+        "VALUES (?,?,?,?)",
+        (
+            user_id,
+            event_type,
+            dt.datetime.now(dt.timezone.utc).isoformat(),
+            json.dumps(metadata, sort_keys=True),
+        ),
+    )
 
 def rows(uid):
     with db() as c: r = [dict(x) for x in c.execute("SELECT * FROM checkins WHERE user_id=? ORDER BY day", (uid,))]
@@ -387,6 +422,12 @@ def compute_insights(df, outcome, window, cache_key=None, experiments=(), mode="
         for k in eff
     ]
     bh = E.benjamini_hochberg(p_values, q=0.10)
+    bh["family"] = {
+        "scope": "one user, one outcome, one analysis window",
+        "outcome": outcome,
+        "window_days": int(window),
+        "factors": list(eff),
+    }
     if cache_key is not None and cache_key in EDGES:
         edges = EDGES[cache_key]
     else:
@@ -408,14 +449,40 @@ def compute_insights(df, outcome, window, cache_key=None, experiments=(), mode="
             "bootstrap": bootstrap[k],
             "bh_flag": bool(bh["flags"][index]),
             "bh_adjusted_p": bh["adjusted_p_values"][index],
+            "verdict": E.evidence_verdict(
+                n,
+                interval_lo=e["lo"],
+                interval_hi=e["hi"],
+                bh_flag=bool(bh["flags"][index]),
+                experiment=done.get(k),
+                metric_grade=E.metric_grade(
+                    E.personal_diagnostics(df, outcome)["missing_fraction"]
+                ),
+            ),
         }
     return {
         **meta, "status": "ok", "days": n, "outcome": outcome, "effects": res,
         "lag": {k: [E.lag_corr(df, outcome, k, L) for L in range(4)] for k in ("sleep", "stress", "act")},
         "edges": edges, "experiments": done, "unavailable_factors": unavailable,
+        "pcmci_diagnostics": E.pcmci_diagnostics(df),
         "personal_diagnostics": E.personal_diagnostics(df, outcome),
+        "longitudinal_posterior_diagnostics": E.longitudinal_posterior_diagnostics(
+            df,
+            outcome,
+            PRIORS[outcome],
+        ),
         "evidence_safeguards": {
             "block_bootstrap": {"block": 5, "refits": 500, "seed": 42},
+            "block_bootstrap_sensitivity": {
+                k: E.block_bootstrap_sensitivity(
+                    df,
+                    outcome,
+                    k,
+                    PRIORS[outcome],
+                    B=100,
+                )
+                for k in eff
+            },
             "benjamini_hochberg": bh,
         },
         "disclaimer": (
@@ -438,8 +505,6 @@ def calculate_whatif(df, outcome, factor, change):
         "hi": round(float(bounds.max()), 2),
     }
 
-def phi(x): return .5 * (1 + math.erf(x / math.sqrt(2)))
-
 def exp_result(x, df, raw=None):
     s = pd.Timestamp(x["start_day"])
     e = pd.Timestamp(x["end_day"])
@@ -447,26 +512,34 @@ def exp_result(x, df, raw=None):
     outcome = x.get("outcome") or "mood"
     try:
         schedule = json.loads(x["schedule_json"]) if x.get("schedule_json") else []
-    except (json.JSONDecodeError, TypeError):
-        schedule = []
+    except (json.JSONDecodeError, TypeError) as error:
+        raise HTTPException(500, "Stored experiment schedule is invalid") from error
+    if (
+        not isinstance(schedule, list)
+        or len(schedule) != n
+        or any(type(value) is not int or value not in (0, 1) for value in schedule)
+    ):
+        return {
+            "status": "invalid_schedule",
+            "estimated_difference": None,
+            "p_value": None,
+            "supported": False,
+            "message": "The stored experiment schedule is invalid.",
+        }
     try:
         adherence = json.loads(x["adherence_json"]) if x.get("adherence_json") else {}
-    except (json.JSONDecodeError, TypeError):
-        adherence = {}
+    except (json.JSONDecodeError, TypeError) as error:
+        raise HTTPException(500, "Stored experiment adherence data is invalid") from error
+    if not isinstance(adherence, dict):
+        raise HTTPException(500, "Stored experiment adherence data is invalid")
 
     period = pd.date_range(s, e, freq="D")
     labels = np.asarray(schedule[:n], dtype=int)
-    outcome_values = []
-    valid_labels = []
+    outcome_values = np.full(n, np.nan, dtype=float)
     for day_index, day in enumerate(period):
-        if day_index >= len(labels):
-            break
         if day in df.index and np.isfinite(df.loc[day, outcome]):
-            outcome_values.append(float(df.loc[day, outcome]))
-            valid_labels.append(int(labels[day_index]))
-    outcome_values = np.asarray(outcome_values)
-    valid_labels = np.asarray(valid_labels)
-    valid_count = int(len(outcome_values))
+            outcome_values[day_index] = float(df.loc[day, outcome])
+    valid_count = int(np.isfinite(outcome_values).sum())
     missing_count = n - valid_count
 
     adherence_values = list(adherence.values()) if isinstance(adherence, dict) else []
@@ -498,7 +571,7 @@ def exp_result(x, df, raw=None):
         }
     else:
         permutation = E.permutation_test(
-            valid_labels,
+            labels,
             outcome_values,
             B=400,
             seed=int(x.get("random_seed") or 1),
@@ -510,14 +583,22 @@ def exp_result(x, df, raw=None):
             "adherence_percent": adherence_percent,
             "adherence_known": adherence_known,
         }
+        if result["status"] == "ok":
+            result["status"] = "completed"
 
         if not result["adherence_known"]:
             result["status"] = "adherence_not_recorded"
-        elif len(valid_labels[valid_labels == 1]) < 2 or len(valid_labels[valid_labels == 0]) < 2:
+        elif result["status"] != "completed":
+            result["status"] = "insufficient_data"
+            result["p_value"] = None
+        elif (
+            int(np.sum(np.isfinite(outcome_values) & (labels == 1))) < 2
+            or int(np.sum(np.isfinite(outcome_values) & (labels == 0))) < 2
+        ):
             result["status"] = "insufficient_data"
             result["p_value"] = None
 
-    if result["status"] in ("completed", "ok"):
+    if result["status"] == "completed":
         result["supported"] = bool(
             result.get("p_value") is not None
             and result["p_value"] < 0.05
@@ -532,6 +613,12 @@ def exp_result(x, df, raw=None):
         "completed": "Permutation result available; interpret it with adherence and missingness.",
         "adherence_not_recorded": "No adherence records were captured.",
     }.get(result["status"], "Experiment status unavailable.")
+    result["diagnostics"] = E.experiment_diagnostics(
+        labels,
+        outcome_values,
+        adherence,
+        start_day=s,
+    )
     return result
 
 @app.get("/api/health")
@@ -663,6 +750,7 @@ def checkin(c: CheckIn, request: Request):
         raise HTTPException(400, "Future-dated check-ins are not allowed")
     day = day_value.isoformat()
     with db() as con:
+        con.execute("BEGIN IMMEDIATE")
         existing = con.execute(
             "SELECT 1 FROM checkins WHERE user_id=? AND day=?",
             (uid, day),
@@ -673,6 +761,12 @@ def checkin(c: CheckIn, request: Request):
             "VALUES (?,?,?,?,?,?,?,?,?,?,?,?)",
             (uid, day, *[getattr(c, k) for k in CH], dt.datetime.now(dt.timezone.utc).isoformat()),
         )
+        consent = con.execute(
+            "SELECT consented FROM pilot_consent WHERE user_id=?",
+            (uid,),
+        ).fetchone()
+        if consent and consent["consented"]:
+            record_pilot_event(con, uid, "checkin_completed", {"day": day})
         n = con.execute("SELECT COUNT(*) FROM checkins WHERE user_id=?", (uid,)).fetchone()[0]
     EDGES.clear()
     BOOTSTRAPS.clear()
@@ -722,6 +816,8 @@ def new_exp(e: NewExp, request: Request):
     uid = session_user(request)["user_id"]
     if e.factor not in E.FK:
         raise HTTPException(400, "bad factor")
+    if len(e.plan.strip()) < 8:
+        raise HTTPException(400, "Experiment plan must be at least 8 non-whitespace characters")
     if e.direction not in (-1, 1):
         raise HTTPException(400, "direction must be -1 or 1")
     if e.start_day < dt.date.today():
@@ -732,20 +828,38 @@ def new_exp(e: NewExp, request: Request):
     outcome_values = df[e.outcome].dropna().tolist() if not df.empty else []
     mde = E.detectable_effect(outcome_values, e.days)
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
+        overlapping = c.execute(
+            "SELECT id FROM experiments WHERE user_id=? AND start_day<=? AND end_day>=?",
+            (uid, end.isoformat(), e.start_day.isoformat()),
+        ).fetchone()
+        if overlapping:
+            raise HTTPException(409, "Experiment dates overlap an existing experiment")
         cur = c.execute(
             "INSERT INTO experiments("
-            "user_id,factor,direction,start_day,end_day,outcome,random_seed,"
+            "user_id,factor,direction,plan,start_day,end_day,outcome,random_seed,"
             "schedule_json,adherence_json,missing_observations,valid_observations,"
             "completion_status,mde"
-            ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+            ") VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
             (
-                uid, e.factor, e.direction, e.start_day.isoformat(), end.isoformat(),
+                uid, e.factor, e.direction, e.plan.strip(), e.start_day.isoformat(), end.isoformat(),
                 e.outcome, e.seed, json.dumps(schedule), "{}",
                 0, 0, "running", mde,
             ),
         )
+        consent = c.execute(
+            "SELECT consented FROM pilot_consent WHERE user_id=?",
+            (uid,),
+        ).fetchone()
+        if consent and consent["consented"]:
+            record_pilot_event(c, uid, "experiment_started", {"experiment_id": cur.lastrowid})
     return {
         "id": cur.lastrowid,
+        "factor": e.factor,
+        "direction": e.direction,
+        "plan": e.plan.strip(),
+        "outcome": e.outcome,
+        "start_day": e.start_day.isoformat(),
         "end_day": end.isoformat(),
         "schedule": schedule,
         "seed": e.seed,
@@ -762,7 +876,21 @@ def exps(request: Request):
     uid = session_user(request)["user_id"]
     df = frame(uid)
     with db() as c: r = [dict(x) for x in c.execute("SELECT * FROM experiments WHERE user_id=?", (uid,))]
-    for x in r: x["result"] = exp_result(x, df) if x["end_day"] < dt.date.today().isoformat() else dict(status="running")
+    for x in r:
+        try:
+            schedule = json.loads(x["schedule_json"] or "[]")
+            adherence = json.loads(x["adherence_json"] or "{}")
+        except (json.JSONDecodeError, TypeError) as error:
+            raise HTTPException(500, "Stored experiment data is invalid") from error
+        if not isinstance(schedule, list) or not isinstance(adherence, dict):
+            raise HTTPException(500, "Stored experiment data is invalid")
+        x["schedule"] = schedule
+        x["adherence"] = adherence
+        x["result"] = (
+            exp_result(x, df)
+            if x["end_day"] < dt.date.today().isoformat()
+            else dict(status="running")
+        )
     return r
 
 @app.post("/api/experiments/{experiment_id}/adherence")
@@ -777,19 +905,34 @@ def record_adherence(experiment_id: int, record: AdherenceRecord, request: Reque
             raise HTTPException(404, "Experiment not found")
         try:
             adherence = json.loads(experiment["adherence_json"] or "{}")
-        except json.JSONDecodeError:
-            adherence = {}
+        except json.JSONDecodeError as error:
+            raise HTTPException(500, "Stored experiment adherence data is invalid") from error
+        if not isinstance(adherence, dict):
+            raise HTTPException(500, "Stored experiment adherence data is invalid")
         if record.day.isoformat() in adherence:
             raise HTTPException(409, "Adherence for this date has already been recorded")
         start = pd.Timestamp(experiment["start_day"]).date()
         end = pd.Timestamp(experiment["end_day"]).date()
         if record.day < start or record.day > end:
             raise HTTPException(400, "Adherence date is outside the experiment period")
+        if record.day > dt.date.today():
+            raise HTTPException(400, "Future adherence cannot be recorded")
         adherence[record.day.isoformat()] = record.followed
         c.execute(
             "UPDATE experiments SET adherence_json=? WHERE id=? AND user_id=?",
             (json.dumps(adherence), experiment_id, uid),
         )
+        consent = c.execute(
+            "SELECT consented FROM pilot_consent WHERE user_id=?",
+            (uid,),
+        ).fetchone()
+        if consent and consent["consented"]:
+            record_pilot_event(
+                c,
+                uid,
+                "experiment_adherence",
+                {"experiment_id": experiment_id, "day": record.day.isoformat(), "followed": record.followed},
+            )
     return {"experiment_id": experiment_id, "recorded": record.day.isoformat(), "followed": record.followed}
 
 @app.get("/api/population")
@@ -802,13 +945,50 @@ def population():
 @app.get("/api/export")
 def export(request: Request):
     uid = session_user(request)["user_id"]
-    return [{**{k: r[k] for k in CH}, "d": r["day"]} for r in rows(uid)]
+    with db() as c:
+        checkins = [
+            {**{k: r[k] for k in CH}, "d": r["day"]}
+            for r in c.execute(
+                "SELECT * FROM checkins WHERE user_id=? ORDER BY day",
+                (uid,),
+            )
+        ]
+        history = [
+            dict(r)
+            for r in c.execute(
+                "SELECT day,mood,anx,sleep,sq,stress,act,screen,soc,caf,recorded_at "
+                "FROM checkin_history WHERE user_id=? ORDER BY day,recorded_at",
+                (uid,),
+            )
+        ]
+        experiments = [
+            dict(r)
+            for r in c.execute(
+                "SELECT id,factor,direction,plan,start_day,end_day,outcome,random_seed,"
+                "schedule_json,adherence_json,missing_observations,valid_observations,"
+                "completion_status,mde "
+                "FROM experiments WHERE user_id=? ORDER BY start_day,id",
+                (uid,),
+            )
+        ]
+    return {
+        "export_version": 1,
+        "exported_at": dt.datetime.now(dt.timezone.utc).isoformat(),
+        "checkins": checkins,
+        "checkin_history": history,
+        "experiments": experiments,
+    }
 
 @app.post("/api/pilot/consent")
 def pilot_consent(data: PilotConsent, request: Request):
     uid = session_user(request)["user_id"]
     if not data.consented:
         raise HTTPException(400, "Pilot consent must be affirmative")
+    configuration = pilot_consent_configuration()
+    if not configuration["enabled"]:
+        raise HTTPException(503, "Pilot enrollment is disabled until consent information is configured")
+    if data.consent_version != configuration["consent_version"]:
+        raise HTTPException(409, "Consent version does not match the configured notice")
     with db() as c:
         c.execute(
             "INSERT OR REPLACE INTO pilot_consent"
@@ -857,28 +1037,37 @@ def pilot_status(request: Request):
         "disclaimer": "No real-user pilot results or participant counts are claimed.",
     }
 
+@app.get("/api/pilot/config")
+def pilot_configuration():
+    return pilot_consent_configuration()
+
 @app.post("/api/pilot/events")
 def pilot_event(data: PilotEvent, request: Request):
     uid = session_user(request)["user_id"]
     if len(json.dumps(data.metadata)) > 4096:
         raise HTTPException(400, "Pilot event metadata is too large")
+    configuration = pilot_consent_configuration()
+    if not configuration["enabled"]:
+        raise HTTPException(403, "Pilot event recording is not configured")
     with db() as c:
-        c.execute(
-            "INSERT INTO pilot_events(user_id,event_type,occurred_at,metadata_json) "
-            "VALUES (?,?,?,?)",
-            (
-                uid,
-                data.event_type,
-                dt.datetime.now(dt.timezone.utc).isoformat(),
-                json.dumps(data.metadata, sort_keys=True),
-            ),
-        )
+        consent = c.execute(
+            "SELECT consented,consent_version FROM pilot_consent WHERE user_id=?",
+            (uid,),
+        ).fetchone()
+        if (
+            not consent
+            or not consent["consented"]
+            or consent["consent_version"] != configuration["consent_version"]
+        ):
+            raise HTTPException(403, "Record pilot consent before submitting pilot events")
+        record_pilot_event(c, uid, data.event_type, data.metadata)
     return {"recorded": True, "event_type": data.event_type}
 
 @app.delete("/api/user")
 def delete_user(request: Request):
     uid = session_user(request)["user_id"]
     with db() as c:
+        c.execute("BEGIN IMMEDIATE")
         c.execute("DELETE FROM checkins WHERE user_id=?", (uid,))
         c.execute("DELETE FROM checkin_history WHERE user_id=?", (uid,))
         c.execute("DELETE FROM experiments WHERE user_id=?", (uid,))

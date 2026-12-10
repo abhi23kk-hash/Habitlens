@@ -68,6 +68,41 @@ def pcmci_edges(df, tau_max=2):
     return [dict(source=COLS[i], target=COLS[j], lag=t, strength=round(float(v[i, j, t]), 2))
             for j in range(len(COLS)) for i in range(len(COLS)) for t in range(1, tau_max + 1) if p[i, j, t] < .05 and i != j]
 
+def pcmci_diagnostics(df, tau_max=2):
+    """Return data-suitability diagnostics before interpreting PCMCI edges."""
+    if not isinstance(df, pd.DataFrame) or not set(COLS).issubset(df.columns):
+        return {
+            "status": "insufficient_data",
+            "complete_rows": 0,
+            "minimum_complete_rows": MIN_DAYS,
+            "missing_fraction": None,
+            "constant_columns": list(COLS),
+            "tau_max": int(tau_max),
+            "edge_count": 0,
+        }
+
+    complete = df[COLS].dropna()
+    missing_fraction = float(df[COLS].isna().mean().mean())
+    constant_columns = [
+        column
+        for column in COLS
+        if not np.isfinite(df[column].std()) or df[column].std() == 0
+    ]
+    eligible = len(complete) >= MIN_DAYS and not constant_columns
+    edges = pcmci_edges(df, tau_max=tau_max) if eligible else []
+    return {
+        "status": "eligible" if eligible else "insufficient_data",
+        "complete_rows": int(len(complete)),
+        "minimum_complete_rows": MIN_DAYS,
+        "missing_fraction": round(missing_fraction, 4),
+        "constant_columns": constant_columns,
+        "tau_max": int(tau_max),
+        "edge_count": int(len(edges)),
+        "interpretation": (
+            "Exploratory conditional lagged associations only; no causal conclusion."
+        ),
+    }
+
 def block_bootstrap_effect(df, out, factor, prior, block=5, B=500, seed=42):
     if not isinstance(df, pd.DataFrame) or not set(COLS).issubset(df.columns):
         return {
@@ -146,6 +181,41 @@ def block_bootstrap_effect(df, out, factor, prior, block=5, B=500, seed=42):
             "Descriptive block-bootstrap sensitivity estimate for the existing "
             "covariance-approximation model; not a validated posterior interval."
         ),
+    }
+
+def block_bootstrap_sensitivity(df, out, factor, prior, blocks=(3, 5, 7), B=100, seed=42):
+    """Compare block-bootstrap intervals across plausible block lengths."""
+    results = []
+    for block in blocks:
+        results.append(
+            block_bootstrap_effect(
+                df,
+                out,
+                factor,
+                prior,
+                block=int(block),
+                B=int(B),
+                seed=int(seed),
+            )
+        )
+    successful = [result for result in results if result.get("status") == "ok"]
+    interval_midpoints = [
+        (float(result["lo"]) + float(result["hi"])) / 2.0
+        for result in successful
+    ]
+    midpoint_range = (
+        round(float(max(interval_midpoints) - min(interval_midpoints)), 6)
+        if len(interval_midpoints) >= 2
+        else None
+    )
+    return {
+        "status": "ok" if successful else "insufficient_data",
+        "factor": factor,
+        "blocks": list(blocks),
+        "refits_per_block": int(B),
+        "seed": int(seed),
+        "results": results,
+        "midpoint_range": midpoint_range,
     }
 
 def benjamini_hochberg(p_values, q=0.10):
@@ -231,7 +301,7 @@ def personal_diagnostics(df, out):
         for k in FK
     }
     return {
-        "method": "empirical_bayes_covariance_approximation",
+        "method": "analytical_normal_empirical_bayes_posterior",
         "days_requested": int(len(df)),
         "complete_rows": int(len(complete)),
         "minimum_complete_rows": MIN_DAYS,
@@ -239,11 +309,101 @@ def personal_diagnostics(df, out):
         "missing_fraction": round(missing_fraction, 4),
         "outcome_variation": bool(np.isfinite(outcome_sd) and outcome_sd > 0),
         "factor_variation": factor_variation,
-        "posterior_diagnostics": "NOT AVAILABLE: implementation is covariance approximation, not sampled posterior",
+        "posterior_diagnostics": (
+            "Analytical Normal posterior diagnostics are available for interval width "
+            "and prior sensitivity; Markov-chain convergence diagnostics are not applicable."
+        ),
         "pcmci_status": (
             "eligible" if int(len(complete)) >= MIN_DAYS else "insufficient_data"
         ),
         "causal_claim": "Observational associations only; no causal conclusion.",
+    }
+
+def prior_sensitivity(df, out, prior):
+    """Compare an empirical-Bayes posterior under tighter and wider population priors."""
+    if not isinstance(df, pd.DataFrame) or len(df.dropna(subset=COLS)) < MIN_DAYS:
+        return {
+            "status": "insufficient_data",
+            "multipliers": [],
+            "maximum_interval_shift": None,
+        }
+
+    mu, tau2 = prior
+    tau2 = np.asarray(tau2, dtype=float)
+    mu = np.asarray(mu, dtype=float)
+    if len(mu) < len(FK) or len(tau2) < len(FK):
+        raise ValueError("Prior must include at least the six personal factors")
+
+    multipliers = [0.25, 1.0, 4.0]
+    estimates = {}
+    for multiplier in multipliers:
+        varied_tau2 = tau2.copy()
+        varied_tau2[:len(FK)] = np.maximum(
+            varied_tau2[:len(FK)] * multiplier,
+            1e-6,
+        )
+        varied = (mu, varied_tau2)
+        fitted = effects(df, out, varied)
+        estimates[str(multiplier)] = {
+            factor: {
+                "b": round(float(fitted[factor]["b"]), 6),
+                "lo": round(float(fitted[factor]["lo"]), 6),
+                "hi": round(float(fitted[factor]["hi"]), 6),
+            }
+            for factor in FK
+        }
+
+    maximum_shift = 0.0
+    baseline = estimates["1.0"]
+    for multiplier in ("0.25", "4.0"):
+        for factor in FK:
+            baseline_mid = (baseline[factor]["lo"] + baseline[factor]["hi"]) / 2.0
+            varied_mid = (
+                estimates[multiplier][factor]["lo"]
+                + estimates[multiplier][factor]["hi"]
+            ) / 2.0
+            maximum_shift = max(maximum_shift, abs(varied_mid - baseline_mid))
+
+    return {
+        "status": "ok",
+        "multipliers": multipliers,
+        "baseline_multiplier": 1.0,
+        "estimates": estimates,
+        "maximum_interval_midpoint_shift": round(float(maximum_shift), 6),
+    }
+
+def longitudinal_posterior_diagnostics(df, out, prior):
+    """Report sufficient-data and interval diagnostics for repeated personal observations."""
+    complete = (
+        df.dropna(subset=COLS).reset_index(drop=True)
+        if isinstance(df, pd.DataFrame)
+        else pd.DataFrame()
+    )
+    if len(complete) < MIN_DAYS:
+        return {
+            "status": "insufficient_data",
+            "complete_rows": int(len(complete)),
+            "minimum_complete_rows": MIN_DAYS,
+            "credible_interval_widths": {},
+            "prior_sensitivity": prior_sensitivity(complete, out, prior),
+        }
+
+    fitted = effects(complete, out, prior)
+    widths = {
+        factor: round(float(values["hi"] - values["lo"]), 6)
+        for factor, values in fitted.items()
+    }
+    return {
+        "status": "ok",
+        "complete_rows": int(len(complete)),
+        "minimum_complete_rows": MIN_DAYS,
+        "credible_interval_widths": widths,
+        "mean_credible_interval_width": round(
+            float(np.mean(list(widths.values()))) if widths else 0.0,
+            6,
+        ),
+        "prior_sensitivity": prior_sensitivity(complete, out, prior),
+        "convergence": "not_applicable_analytical_normal_posterior",
     }
 
 def experiment_schedule(days, seed):
@@ -268,28 +428,32 @@ def detectable_effect(outcome, days):
     return float(2.8 * sd * np.sqrt(4 / days))
 
 def permutation_test(on_off, outcome, B=400, seed=1):
-    labels = np.asarray(on_off, dtype=int)
+    labels = np.asarray(on_off)
     values = np.asarray(outcome, dtype=float)
-    if len(labels) != len(values) or len(labels) < 2:
+    if labels.ndim != 1 or values.ndim != 1 or len(labels) != len(values) or len(labels) < 2:
         return {"status": "insufficient_data", "p_value": None, "estimated_difference": None}
+    if not np.isin(labels, (0, 1)).all():
+        return {"status": "invalid_assignment", "p_value": None, "estimated_difference": None}
+    if not isinstance(B, int) or B < 1:
+        raise ValueError("B must be a positive integer")
 
+    labels = labels.astype(int)
     valid = np.isfinite(values)
-    labels = labels[valid]
-    values = values[valid]
-    on_values = values[labels == 1]
-    off_values = values[labels == 0]
+    observed_labels = labels[valid]
+    observed_values = values[valid]
+    on_values = observed_values[observed_labels == 1]
+    off_values = observed_values[observed_labels == 0]
     if len(on_values) < 2 or len(off_values) < 2:
         return {"status": "insufficient_data", "p_value": None, "estimated_difference": None}
 
     observed = float(on_values.mean() - off_values.mean())
     rng = default_rng(seed)
     extreme = 0
-    permuted_labels = labels.copy()
     for _ in range(B):
-        rng.shuffle(permuted_labels)
+        permuted_labels = rng.permutation(labels)[valid]
         permuted_diff = float(
-            values[permuted_labels == 1].mean()
-            - values[permuted_labels == 0].mean()
+            observed_values[permuted_labels == 1].mean()
+            - observed_values[permuted_labels == 0].mean()
         )
         if abs(permuted_diff) >= abs(observed) - 1e-12:
             extreme += 1
@@ -299,9 +463,73 @@ def permutation_test(on_off, outcome, B=400, seed=1):
         "p_value": float((extreme + 1) / (B + 1)),
         "reshuffles": B,
         "seed": seed,
-        "valid_observations": int(len(values)),
+        "permutation_scheme": "fixed_count_full_schedule",
+        "schedule_length": int(len(labels)),
+        "schedule_on_count": int(labels.sum()),
+        "valid_observations": int(len(observed_values)),
         "on_observations": int(len(on_values)),
         "off_observations": int(len(off_values)),
+    }
+
+def experiment_diagnostics(labels, outcomes, adherence=None, start_day=None):
+    """Describe balance and interpretation risks for a personal ON/OFF experiment."""
+    labels = np.asarray(labels)
+    outcomes = np.asarray(outcomes, dtype=float)
+    if labels.ndim != 1 or outcomes.ndim != 1 or len(labels) != len(outcomes):
+        return {
+            "status": "invalid",
+            "allocation_balance": None,
+            "missing_fraction": None,
+            "carryover_risk": "unknown",
+        }
+
+    valid = np.isfinite(outcomes)
+    on_count = int(np.sum(labels == 1))
+    off_count = int(np.sum(labels == 0))
+    missing_fraction = float(1.0 - valid.mean()) if len(valid) else 1.0
+    longest_run = 0
+    current_run = 0
+    previous = None
+    alternations = 0
+    for label in labels:
+        if previous is None or label != previous:
+            alternations += 1
+            current_run = 1
+        else:
+            current_run += 1
+        longest_run = max(longest_run, current_run)
+        previous = label
+
+    adherence_values = []
+    if isinstance(adherence, dict):
+        adherence_values = [bool(value) for value in adherence.values()]
+    adherence_percent = (
+        round(100 * sum(adherence_values) / len(adherence_values), 1)
+        if adherence_values
+        else None
+    )
+    carryover_risk = (
+        "high" if longest_run >= max(3, len(labels) // 4)
+        else "low"
+    )
+    return {
+        "status": "ok",
+        "allocation_balance": {
+            "on": on_count,
+            "off": off_count,
+            "difference": abs(on_count - off_count),
+        },
+        "valid_observations": int(valid.sum()),
+        "missing_observations": int(len(labels) - valid.sum()),
+        "missing_fraction": round(missing_fraction, 4),
+        "adherence_percent": adherence_percent,
+        "longest_condition_run": int(longest_run),
+        "alternations": int(alternations),
+        "carryover_risk": carryover_risk,
+        "interpretation_limit": (
+            "Carryover, concurrent changes, expectancy effects and missing outcomes "
+            "may limit a personal experiment interpretation."
+        ),
     }
 
 def metric_grade(missing_fraction, source="subjective"):
@@ -323,7 +551,7 @@ def evidence_verdict(
         return "Too early to tell — keep logging."
     if (
         experiment
-        and experiment.get("status") == "ok"
+        and experiment.get("status") in ("ok", "completed")
         and experiment.get("p_value") is not None
         and experiment["p_value"] < 0.05
         and experiment.get("adherence_known", False)
