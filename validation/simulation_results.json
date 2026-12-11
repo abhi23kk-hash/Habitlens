@@ -1,0 +1,211 @@
+{
+  "label": "SYNTHETIC SIMULATION ONLY - NOT REAL-USER OR CLINICAL VALIDATION",
+  "seed": 20261210,
+  "software_validation": true,
+  "real_user_data_used": false,
+  "permutation_test": {
+    "iid_null": {
+      "successes": 17,
+      "trials": 500,
+      "rate": 0.034,
+      "wilson_95_interval": [
+        0.0213,
+        0.0538
+      ]
+    },
+    "serial_null": {
+      "successes": 18,
+      "trials": 500,
+      "rate": 0.036,
+      "wilson_95_interval": [
+        0.0229,
+        0.0562
+      ]
+    },
+    "carryover_only_0_6_42_days": {
+      "successes": 30,
+      "trials": 500,
+      "rate": 0.06,
+      "wilson_95_interval": [
+        0.0423,
+        0.0844
+      ]
+    },
+    "iid_effect_0_6_42_days": {
+      "successes": 253,
+      "trials": 500,
+      "rate": 0.506,
+      "wilson_95_interval": [
+        0.4623,
+        0.5496
+      ]
+    },
+    "iid_effect_0_6_56_days": {
+      "successes": 292,
+      "trials": 500,
+      "rate": 0.584,
+      "wilson_95_interval": [
+        0.5403,
+        0.6264
+      ]
+    },
+    "iid_effect_0_6_70_days": {
+      "successes": 336,
+      "trials": 500,
+      "rate": 0.672,
+      "wilson_95_interval": [
+        0.6297,
+        0.7117
+      ]
+    },
+    "alpha": 0.05,
+    "reshuffles_per_trial": 400,
+    "effect_scenario": "0.6 outcome units (0.6 residual standard deviations), independent Gaussian noise, no missingness or carryover",
+    "carryover_sensitivity_scenario": "No same-day effect; the outcome receives a 0.6-unit effect from the previous day's ON assignment; this is a stress test of the unadjusted same-day permutation comparison, not a valid carryover estimator.",
+    "days_by_scenario": {
+      "iid_null": 42,
+      "serial_null": 42,
+      "carryover_only_0_6_42_days": 42,
+      "iid_effect_0_6_42_days": 42,
+      "iid_effect_0_6_56_days": 56,
+      "iid_effect_0_6_70_days": 70
+    }
+  },
+  "benjamini_hochberg_global_null": {
+    "target_q": 0.1,
+    "hypotheses_per_trial": 20,
+    "successes": 499,
+    "trials": 5000,
+    "rate": 0.0998,
+    "wilson_95_interval": [
+      0.0918,
+      0.1084
+    ]
+  },
+  "analytical_interval_coverage": {
+    "nominal_interval_level": 0.95,
+    "days_per_series": 90,
+    "series": 500,
+    "effect_scale": "HabitLens displayed outcome scale and factor units",
+    "coverage_by_factor": {
+      "sleep": {
+        "successes": 477,
+        "trials": 500,
+        "rate": 0.954,
+        "wilson_95_interval": [
+          0.9319,
+          0.9692
+        ]
+      },
+      "stress": {
+        "successes": 477,
+        "trials": 500,
+        "rate": 0.954,
+        "wilson_95_interval": [
+          0.9319,
+          0.9692
+        ]
+      },
+      "act": {
+        "successes": 479,
+        "trials": 500,
+        "rate": 0.958,
+        "wilson_95_interval": [
+          0.9366,
+          0.9724
+        ]
+      },
+      "screen": {
+        "successes": 475,
+        "trials": 500,
+        "rate": 0.95,
+        "wilson_95_interval": [
+          0.9272,
+          0.9659
+        ]
+      },
+      "soc": {
+        "successes": 478,
+        "trials": 500,
+        "rate": 0.956,
+        "wilson_95_interval": [
+          0.9343,
+          0.9708
+        ]
+      },
+      "caf": {
+        "successes": 476,
+        "trials": 500,
+        "rate": 0.952,
+        "wilson_95_interval": [
+          0.9296,
+          0.9675
+        ]
+      }
+    },
+    "interpretation": "Coverage is conditional on this correctly specified Gaussian simulation and weak prior; it is not real-user calibration."
+  },
+  "pcmci_controlled_graph": {
+    "known_edges": [
+      "sleep -> mood at lag 1"
+    ],
+    "multiple_testing": {
+      "method": "Benjamini-Yekutieli",
+      "q": 0.1
+    },
+    "series": 30,
+    "days_per_series": 120,
+    "target_edge_detection": {
+      "successes": 30,
+      "trials": 30,
+      "rate": 1.0,
+      "wilson_95_interval": [
+        0.8865,
+        1.0
+      ]
+    },
+    "selected_false_edges": 2,
+    "selected_edges": 32,
+    "false_discovery_fraction": 0.0625,
+    "tested_null_edges": 3330,
+    "null_edge_selection_rate": 0.0006,
+    "interpretation": "A small controlled graph-recovery check, not a general PCMCI false-discovery guarantee."
+  },
+  "block_bootstrap_interval_coverage": {
+    "nominal_interval_level": 0.95,
+    "series": 125,
+    "days_per_series": 90,
+    "refits_per_interval": 100,
+    "known_sleep_effect": 0.48,
+    "coverage_by_block_length": {
+      "3": {
+        "successes": 121,
+        "trials": 125,
+        "rate": 0.968,
+        "wilson_95_interval": [
+          0.9206,
+          0.9875
+        ]
+      },
+      "5": {
+        "successes": 122,
+        "trials": 125,
+        "rate": 0.976,
+        "wilson_95_interval": [
+          0.9318,
+          0.9918
+        ]
+      },
+      "7": {
+        "successes": 118,
+        "trials": 125,
+        "rate": 0.944,
+        "wilson_95_interval": [
+          0.8889,
+          0.9726
+        ]
+      }
+    },
+    "interpretation": "Synthetic interval coverage is a diagnostic only; empirical coverage on real longitudinal data remains unvalidated."
+  }
+}

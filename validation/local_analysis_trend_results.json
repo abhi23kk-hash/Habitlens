@@ -1,0 +1,898 @@
+{
+  "label": "Synthetic simulation only; not real-user, clinical, or external validation",
+  "seed": 20261211,
+  "personal_analysis": {
+    "estimator": "standardized Ridge (lambda 2) with prior outcome when distinct, context indicators, and adjacent-date lagged rows",
+    "interval": "five-day moving-block bootstrap-t with a Bartlett HAC studentizer (maximum lag four), excluding artificial dependence across resampled block boundaries, plus a small-sample correction",
+    "p_value": "two-sided residual block bootstrap under a reduced Ridge model",
+    "correction": "Benjamini-Hochberg within the six pre-specified mood-habit tests in this calibration suite; production code applies the correction across 18 habit-outcome tests",
+    "trials_per_scenario": 100,
+    "resamples_per_test": 199,
+    "results": [
+      {
+        "scenario": "null iid",
+        "assumptions": {
+          "days": 100,
+          "true_activity_effect": 0,
+          "outcome_ar1": 0,
+          "activity_trend_per_day": 0,
+          "outcome_trend_per_day": 0,
+          "correlated_activity_screen": false,
+          "activity_context_confounding": false,
+          "missing_calendar_day_rate": 0,
+          "missing_activity_rate": 0,
+          "missing_mood_rate": 0
+        },
+        "trials": 100,
+        "valid_intervals": 100,
+        "interval_availability": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 91,
+          "trials": 100,
+          "rate": 0.91,
+          "wilson_95_interval": [
+            0.8377,
+            0.9519
+          ]
+        },
+        "false_positive_rate_after_BH_within_6_habits": {
+          "successes": 3,
+          "trials": 100,
+          "rate": 0.03,
+          "wilson_95_interval": [
+            0.0103,
+            0.0845
+          ]
+        },
+        "familywise_false_positive_rate_for_null_habits": {
+          "successes": 8,
+          "trials": 100,
+          "rate": 0.08,
+          "wilson_95_interval": [
+            0.0411,
+            0.15
+          ]
+        },
+        "per_null_hypothesis_false_positive_rate": {
+          "successes": 12,
+          "trials": 600,
+          "rate": 0.02,
+          "wilson_95_interval": [
+            0.0115,
+            0.0346
+          ]
+        },
+        "mean_activity_estimate": -0.00028
+      },
+      {
+        "scenario": "medium positive effect",
+        "assumptions": {
+          "days": 100,
+          "true_activity_effect": 0.015,
+          "outcome_ar1": 0.4,
+          "activity_trend_per_day": 0,
+          "outcome_trend_per_day": 0,
+          "correlated_activity_screen": false,
+          "activity_context_confounding": false,
+          "missing_calendar_day_rate": 0,
+          "missing_activity_rate": 0,
+          "missing_mood_rate": 0
+        },
+        "trials": 100,
+        "valid_intervals": 100,
+        "interval_availability": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 92,
+          "trials": 100,
+          "rate": 0.92,
+          "wilson_95_interval": [
+            0.85,
+            0.9589
+          ]
+        },
+        "detection_rate_after_BH_within_6_habits": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "familywise_false_positive_rate_for_null_habits": {
+          "successes": 22,
+          "trials": 100,
+          "rate": 0.22,
+          "wilson_95_interval": [
+            0.15,
+            0.3107
+          ]
+        },
+        "per_null_hypothesis_false_positive_rate": {
+          "successes": 30,
+          "trials": 500,
+          "rate": 0.06,
+          "wilson_95_interval": [
+            0.0423,
+            0.0844
+          ]
+        },
+        "mean_activity_estimate": 0.01464
+      },
+      {
+        "scenario": "medium negative effect",
+        "assumptions": {
+          "days": 100,
+          "true_activity_effect": -0.015,
+          "outcome_ar1": 0.4,
+          "activity_trend_per_day": 0,
+          "outcome_trend_per_day": 0,
+          "correlated_activity_screen": false,
+          "activity_context_confounding": false,
+          "missing_calendar_day_rate": 0,
+          "missing_activity_rate": 0,
+          "missing_mood_rate": 0
+        },
+        "trials": 100,
+        "valid_intervals": 100,
+        "interval_availability": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 89,
+          "trials": 100,
+          "rate": 0.89,
+          "wilson_95_interval": [
+            0.8137,
+            0.9375
+          ]
+        },
+        "detection_rate_after_BH_within_6_habits": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "familywise_false_positive_rate_for_null_habits": {
+          "successes": 17,
+          "trials": 100,
+          "rate": 0.17,
+          "wilson_95_interval": [
+            0.1089,
+            0.2555
+          ]
+        },
+        "per_null_hypothesis_false_positive_rate": {
+          "successes": 24,
+          "trials": 500,
+          "rate": 0.048,
+          "wilson_95_interval": [
+            0.0325,
+            0.0704
+          ]
+        },
+        "mean_activity_estimate": -0.01456
+      },
+      {
+        "scenario": "null with shared time trend",
+        "assumptions": {
+          "days": 100,
+          "true_activity_effect": 0,
+          "outcome_ar1": 0.2,
+          "activity_trend_per_day": 0.04,
+          "outcome_trend_per_day": 0.01,
+          "correlated_activity_screen": false,
+          "activity_context_confounding": false,
+          "missing_calendar_day_rate": 0,
+          "missing_activity_rate": 0,
+          "missing_mood_rate": 0
+        },
+        "trials": 100,
+        "valid_intervals": 100,
+        "interval_availability": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 95,
+          "trials": 100,
+          "rate": 0.95,
+          "wilson_95_interval": [
+            0.8882,
+            0.9785
+          ]
+        },
+        "false_positive_rate_after_BH_within_6_habits": {
+          "successes": 2,
+          "trials": 100,
+          "rate": 0.02,
+          "wilson_95_interval": [
+            0.0055,
+            0.07
+          ]
+        },
+        "familywise_false_positive_rate_for_null_habits": {
+          "successes": 8,
+          "trials": 100,
+          "rate": 0.08,
+          "wilson_95_interval": [
+            0.0411,
+            0.15
+          ]
+        },
+        "per_null_hypothesis_false_positive_rate": {
+          "successes": 13,
+          "trials": 600,
+          "rate": 0.0217,
+          "wilson_95_interval": [
+            0.0127,
+            0.0367
+          ]
+        },
+        "mean_activity_estimate": 1e-05
+      },
+      {
+        "scenario": "medium effect with shared time trend",
+        "assumptions": {
+          "days": 100,
+          "true_activity_effect": 0.015,
+          "outcome_ar1": 0.2,
+          "activity_trend_per_day": 0.04,
+          "outcome_trend_per_day": 0.01,
+          "correlated_activity_screen": false,
+          "activity_context_confounding": false,
+          "missing_calendar_day_rate": 0,
+          "missing_activity_rate": 0,
+          "missing_mood_rate": 0
+        },
+        "trials": 100,
+        "valid_intervals": 100,
+        "interval_availability": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 86,
+          "trials": 100,
+          "rate": 0.86,
+          "wilson_95_interval": [
+            0.7786,
+            0.9147
+          ]
+        },
+        "detection_rate_after_BH_within_6_habits": {
+          "successes": 99,
+          "trials": 100,
+          "rate": 0.99,
+          "wilson_95_interval": [
+            0.9455,
+            0.9982
+          ]
+        },
+        "familywise_false_positive_rate_for_null_habits": {
+          "successes": 24,
+          "trials": 100,
+          "rate": 0.24,
+          "wilson_95_interval": [
+            0.1669,
+            0.3323
+          ]
+        },
+        "per_null_hypothesis_false_positive_rate": {
+          "successes": 35,
+          "trials": 500,
+          "rate": 0.07,
+          "wilson_95_interval": [
+            0.0508,
+            0.0958
+          ]
+        },
+        "mean_activity_estimate": 0.01458
+      },
+      {
+        "scenario": "null trend with 20% calendar gaps",
+        "assumptions": {
+          "days": 160,
+          "true_activity_effect": 0,
+          "outcome_ar1": 0.2,
+          "activity_trend_per_day": 0.04,
+          "outcome_trend_per_day": 0.01,
+          "correlated_activity_screen": false,
+          "activity_context_confounding": false,
+          "missing_calendar_day_rate": 0.2,
+          "missing_activity_rate": 0,
+          "missing_mood_rate": 0
+        },
+        "trials": 100,
+        "valid_intervals": 100,
+        "interval_availability": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 73,
+          "trials": 100,
+          "rate": 0.73,
+          "wilson_95_interval": [
+            0.6357,
+            0.8073
+          ]
+        },
+        "false_positive_rate_after_BH_within_6_habits": {
+          "successes": 3,
+          "trials": 100,
+          "rate": 0.03,
+          "wilson_95_interval": [
+            0.0103,
+            0.0845
+          ]
+        },
+        "familywise_false_positive_rate_for_null_habits": {
+          "successes": 14,
+          "trials": 100,
+          "rate": 0.14,
+          "wilson_95_interval": [
+            0.0853,
+            0.2214
+          ]
+        },
+        "per_null_hypothesis_false_positive_rate": {
+          "successes": 22,
+          "trials": 600,
+          "rate": 0.0367,
+          "wilson_95_interval": [
+            0.0243,
+            0.0549
+          ]
+        },
+        "mean_activity_estimate": 1e-05
+      },
+      {
+        "scenario": "10% missing calendar days",
+        "assumptions": {
+          "days": 140,
+          "true_activity_effect": 0.015,
+          "outcome_ar1": 0.4,
+          "activity_trend_per_day": 0,
+          "outcome_trend_per_day": 0,
+          "correlated_activity_screen": false,
+          "activity_context_confounding": false,
+          "missing_calendar_day_rate": 0.1,
+          "missing_activity_rate": 0,
+          "missing_mood_rate": 0
+        },
+        "trials": 100,
+        "valid_intervals": 100,
+        "interval_availability": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 89,
+          "trials": 100,
+          "rate": 0.89,
+          "wilson_95_interval": [
+            0.8137,
+            0.9375
+          ]
+        },
+        "detection_rate_after_BH_within_6_habits": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "familywise_false_positive_rate_for_null_habits": {
+          "successes": 18,
+          "trials": 100,
+          "rate": 0.18,
+          "wilson_95_interval": [
+            0.117,
+            0.2667
+          ]
+        },
+        "per_null_hypothesis_false_positive_rate": {
+          "successes": 25,
+          "trials": 500,
+          "rate": 0.05,
+          "wilson_95_interval": [
+            0.0341,
+            0.0728
+          ]
+        },
+        "mean_activity_estimate": 0.01471
+      },
+      {
+        "scenario": "30% missing calendar days",
+        "assumptions": {
+          "days": 200,
+          "true_activity_effect": 0.015,
+          "outcome_ar1": 0.4,
+          "activity_trend_per_day": 0,
+          "outcome_trend_per_day": 0,
+          "correlated_activity_screen": false,
+          "activity_context_confounding": false,
+          "missing_calendar_day_rate": 0.3,
+          "missing_activity_rate": 0,
+          "missing_mood_rate": 0
+        },
+        "trials": 100,
+        "valid_intervals": 100,
+        "interval_availability": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 71,
+          "trials": 100,
+          "rate": 0.71,
+          "wilson_95_interval": [
+            0.6146,
+            0.7899
+          ]
+        },
+        "detection_rate_after_BH_within_6_habits": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "familywise_false_positive_rate_for_null_habits": {
+          "successes": 29,
+          "trials": 100,
+          "rate": 0.29,
+          "wilson_95_interval": [
+            0.2101,
+            0.3854
+          ]
+        },
+        "per_null_hypothesis_false_positive_rate": {
+          "successes": 39,
+          "trials": 500,
+          "rate": 0.078,
+          "wilson_95_interval": [
+            0.0576,
+            0.1049
+          ]
+        },
+        "mean_activity_estimate": 0.01464
+      }
+    ],
+    "global_family_resamples": 199,
+    "production_scope_global_family_results": [
+      {
+        "scenario": "global 18-test null",
+        "trials": 100,
+        "resamples_per_test": 199,
+        "global_hypothesis_family_size": 18,
+        "any_global_rejection_rate": {
+          "successes": 10,
+          "trials": 100,
+          "rate": 0.1,
+          "wilson_95_interval": [
+            0.0552,
+            0.1744
+          ]
+        },
+        "target_activity_detection_rate": {
+          "successes": 2,
+          "trials": 100,
+          "rate": 0.02,
+          "wilson_95_interval": [
+            0.0055,
+            0.07
+          ]
+        },
+        "familywise_false_positive_rate_for_null_hypotheses": {
+          "successes": 10,
+          "trials": 100,
+          "rate": 0.1,
+          "wilson_95_interval": [
+            0.0552,
+            0.1744
+          ]
+        },
+        "per_null_hypothesis_false_positive_rate": {
+          "successes": 15,
+          "trials": 1800,
+          "rate": 0.0083,
+          "wilson_95_interval": [
+            0.0051,
+            0.0137
+          ]
+        },
+        "target_interval_coverage": {
+          "successes": 93,
+          "trials": 100,
+          "rate": 0.93,
+          "wilson_95_interval": [
+            0.8625,
+            0.9657
+          ]
+        }
+      },
+      {
+        "scenario": "global 18-test medium activity effect",
+        "trials": 100,
+        "resamples_per_test": 199,
+        "global_hypothesis_family_size": 18,
+        "any_global_rejection_rate": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "target_activity_detection_rate": {
+          "successes": 100,
+          "trials": 100,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.963,
+            1
+          ]
+        },
+        "familywise_false_positive_rate_for_null_hypotheses": {
+          "successes": 18,
+          "trials": 100,
+          "rate": 0.18,
+          "wilson_95_interval": [
+            0.117,
+            0.2667
+          ]
+        },
+        "per_null_hypothesis_false_positive_rate": {
+          "successes": 24,
+          "trials": 1700,
+          "rate": 0.0141,
+          "wilson_95_interval": [
+            0.0095,
+            0.0209
+          ]
+        },
+        "target_interval_coverage": {
+          "successes": 90,
+          "trials": 100,
+          "rate": 0.9,
+          "wilson_95_interval": [
+            0.8256,
+            0.9448
+          ]
+        }
+      }
+    ]
+  },
+  "experiments": {
+    "interval": "Monte Carlo inversion of two-sided Fisher randomization tests under a constant additive treatment effect",
+    "randomization": "fixed ON/OFF schedule totals; missing-outcome analyses condition on the observed ON count",
+    "trials_per_scenario": 200,
+    "resamples_per_test": 399,
+    "results": [
+      {
+        "scenario": "42-day null, iid, complete",
+        "assumptions": {
+          "name": "42-day null, iid, complete",
+          "days": 42,
+          "effect": 0,
+          "rho": 0,
+          "trend": 0,
+          "carryover": 0,
+          "missingRate": 0
+        },
+        "true_intention_to_treat_effect": 0,
+        "trials": 200,
+        "valid_tests": 200,
+        "test_availability": {
+          "successes": 200,
+          "trials": 200,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.9812,
+            1
+          ]
+        },
+        "false_positive_or_detection_rate": {
+          "successes": 13,
+          "trials": 200,
+          "rate": 0.065,
+          "wilson_95_interval": [
+            0.0384,
+            0.108
+          ]
+        },
+        "interval_availability": {
+          "successes": 200,
+          "trials": 200,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.9812,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 184,
+          "trials": 200,
+          "rate": 0.92,
+          "wilson_95_interval": [
+            0.874,
+            0.9502
+          ]
+        },
+        "interpretation": "Assignment effect inference assumes no carryover and assignment-independent missingness; carryover cases are deliberately misspecified stress tests."
+      },
+      {
+        "scenario": "42-day effect with linear trend",
+        "assumptions": {
+          "name": "42-day effect with linear trend",
+          "days": 42,
+          "effect": 0.5,
+          "rho": 0,
+          "trend": 0.02,
+          "carryover": 0,
+          "missingRate": 0
+        },
+        "true_intention_to_treat_effect": 0.5,
+        "trials": 200,
+        "valid_tests": 200,
+        "test_availability": {
+          "successes": 200,
+          "trials": 200,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.9812,
+            1
+          ]
+        },
+        "false_positive_or_detection_rate": {
+          "successes": 179,
+          "trials": 200,
+          "rate": 0.895,
+          "wilson_95_interval": [
+            0.8448,
+            0.9303
+          ]
+        },
+        "interval_availability": {
+          "successes": 200,
+          "trials": 200,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.9812,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 184,
+          "trials": 200,
+          "rate": 0.92,
+          "wilson_95_interval": [
+            0.874,
+            0.9502
+          ]
+        },
+        "interpretation": "Assignment effect inference assumes no carryover and assignment-independent missingness; carryover cases are deliberately misspecified stress tests."
+      },
+      {
+        "scenario": "42-day null with time trend",
+        "assumptions": {
+          "name": "42-day null with time trend",
+          "days": 42,
+          "effect": 0,
+          "rho": 0,
+          "trend": 0.02,
+          "carryover": 0,
+          "missingRate": 0
+        },
+        "true_intention_to_treat_effect": 0,
+        "trials": 200,
+        "valid_tests": 200,
+        "test_availability": {
+          "successes": 200,
+          "trials": 200,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.9812,
+            1
+          ]
+        },
+        "false_positive_or_detection_rate": {
+          "successes": 11,
+          "trials": 200,
+          "rate": 0.055,
+          "wilson_95_interval": [
+            0.031,
+            0.0958
+          ]
+        },
+        "interval_availability": {
+          "successes": 200,
+          "trials": 200,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.9812,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 189,
+          "trials": 200,
+          "rate": 0.945,
+          "wilson_95_interval": [
+            0.9042,
+            0.969
+          ]
+        },
+        "interpretation": "Assignment effect inference assumes no carryover and assignment-independent missingness; carryover cases are deliberately misspecified stress tests."
+      },
+      {
+        "scenario": "42-day carryover-only stress",
+        "assumptions": {
+          "name": "42-day carryover-only stress",
+          "days": 42,
+          "effect": 0,
+          "rho": 0,
+          "trend": 0,
+          "carryover": 0.5,
+          "missingRate": 0
+        },
+        "true_intention_to_treat_effect": 0,
+        "trials": 200,
+        "valid_tests": 200,
+        "test_availability": {
+          "successes": 200,
+          "trials": 200,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.9812,
+            1
+          ]
+        },
+        "false_positive_or_detection_rate": {
+          "successes": 14,
+          "trials": 200,
+          "rate": 0.07,
+          "wilson_95_interval": [
+            0.0422,
+            0.1141
+          ]
+        },
+        "interval_availability": {
+          "successes": 200,
+          "trials": 200,
+          "rate": 1,
+          "wilson_95_interval": [
+            0.9812,
+            1
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 182,
+          "trials": 200,
+          "rate": 0.91,
+          "wilson_95_interval": [
+            0.8622,
+            0.9423
+          ]
+        },
+        "interpretation": "Assignment effect inference assumes no carryover and assignment-independent missingness; carryover cases are deliberately misspecified stress tests."
+      },
+      {
+        "scenario": "42-day 20% missing outcomes",
+        "assumptions": {
+          "name": "42-day 20% missing outcomes",
+          "days": 42,
+          "effect": 0.5,
+          "rho": 0,
+          "trend": 0,
+          "carryover": 0,
+          "missingRate": 0.2
+        },
+        "true_intention_to_treat_effect": 0.5,
+        "trials": 200,
+        "valid_tests": 198,
+        "test_availability": {
+          "successes": 198,
+          "trials": 200,
+          "rate": 0.99,
+          "wilson_95_interval": [
+            0.9643,
+            0.9973
+          ]
+        },
+        "false_positive_or_detection_rate": {
+          "successes": 171,
+          "trials": 200,
+          "rate": 0.855,
+          "wilson_95_interval": [
+            0.7995,
+            0.8971
+          ]
+        },
+        "interval_availability": {
+          "successes": 198,
+          "trials": 200,
+          "rate": 0.99,
+          "wilson_95_interval": [
+            0.9643,
+            0.9973
+          ]
+        },
+        "nominal_95_interval_coverage": {
+          "successes": 186,
+          "trials": 198,
+          "rate": 0.9394,
+          "wilson_95_interval": [
+            0.8971,
+            0.965
+          ]
+        },
+        "interpretation": "Assignment effect inference assumes no carryover and assignment-independent missingness; carryover cases are deliberately misspecified stress tests."
+      }
+    ]
+  },
+  "limitations": [
+    "Small trial counts have wide Monte Carlo uncertainty; Wilson intervals are reported.",
+    "The simulations are selected stress tests, not exhaustive operating-characteristic validation.",
+    "The personal-analysis generator is linear and has one known target effect; real diary data may violate these assumptions.",
+    "The experiment interval assumes no carryover, no interference, constant additive effects, and assignment-independent missingness; the carryover scenario intentionally violates an assumption.",
+    "No simulated result is evidence of real-user efficacy, prediction accuracy, or clinical validity."
+  ]
+}

@@ -1,6 +1,7 @@
 import sqlite3
 import datetime as dt
 import json
+import io
 import math
 import pytest
 from fastapi.testclient import TestClient
@@ -28,6 +29,23 @@ def test_frontend_route(workspace):
     response = client.get("/")
     assert response.status_code == 200
     assert "text/html" in response.headers["content-type"]
+    assert '<script src="/habitlens.js"></script>' in response.text
+    assert '<script src="/habitlens-store.js"></script>' in response.text
+    assert '<script src="/habitlens-app.js"></script>' in response.text
+    assert "go();loadApiData();" not in response.text
+
+
+def test_local_browser_modules_are_served(workspace):
+    _, client = workspace
+    for path in (
+        "/habitlens.js",
+        "/habitlens-store.js",
+        "/habitlens-worker.js",
+        "/habitlens-app.js",
+    ):
+        response = client.get(path)
+        assert response.status_code == 200
+        assert response.headers["content-type"].startswith("application/javascript")
 
 
 def test_auth_required(workspace):
@@ -146,7 +164,41 @@ def test_migrations_are_idempotent(workspace):
         count = connection.execute(
             "SELECT COUNT(*) FROM schema_migrations"
         ).fetchone()[0]
-    assert count == 6
+    assert count == 9
+
+
+def test_local_fields_migration_preserves_legacy_checkins(workspace, tmp_path):
+    server, _ = workspace
+    legacy_db = tmp_path / "legacy-before-local-fields.db"
+    with sqlite3.connect(legacy_db) as connection:
+        connection.execute(
+            "CREATE TABLE schema_migrations(version TEXT PRIMARY KEY, applied_at TEXT NOT NULL)"
+        )
+        for version, migration in server.MIGRATIONS[:-1]:
+            connection.executescript(migration)
+            connection.execute(
+                "INSERT INTO schema_migrations(version,applied_at) VALUES (?,?)",
+                (version, dt.datetime.now(dt.timezone.utc).isoformat()),
+            )
+        connection.execute(
+            "INSERT INTO users(id,name,email,password_hash) VALUES (?,?,?,?)",
+            ("legacy-user", "Legacy User", "legacy-migration@example.com", "hash"),
+        )
+        connection.execute(
+            "INSERT INTO checkins(user_id,day,mood,anx,sleep,sq,stress,act,screen,soc,caf) "
+            "VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+            ("legacy-user", "2026-01-02", 4, 2, 7, 2, 3, 30, 4, 2, 1),
+        )
+        connection.commit()
+
+    server.DB = str(legacy_db)
+    server.init_db()
+    with sqlite3.connect(legacy_db) as connection:
+        row = connection.execute(
+            "SELECT mood,sleep,energy,context_json FROM checkins WHERE user_id=?",
+            ("legacy-user",),
+        ).fetchone()
+    assert row == (4.0, 7.0, None, None)
 
 
 def test_demo_mode_is_labelled_deterministic_and_not_persisted(workspace):
@@ -168,6 +220,290 @@ def test_demo_mode_is_labelled_deterministic_and_not_persisted(workspace):
     with sqlite3.connect(server.DB) as connection:
         assert connection.execute("SELECT COUNT(*) FROM checkins").fetchone()[0] == 0
         assert connection.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0
+
+
+def test_habit_goal_completion_isolation_and_chat(workspace, monkeypatch):
+    server, client = workspace
+    monkeypatch.setattr(
+        server,
+        "generate_gemini_reply",
+        lambda message, summary, goals, history: (
+            "Recent stress and sleep patterns occurred together; that does not establish cause."
+        ),
+    )
+    client.post(
+        "/api/auth/register",
+        json={
+            "name": "Goal User",
+            "email": "goal@example.com",
+            "password": "test-password-123",
+        },
+    )
+    today = dt.date.today()
+    for offset in range(14):
+        client.post(
+            "/api/checkin",
+            json={
+                "d": (today - dt.timedelta(days=13 - offset)).isoformat(),
+                "mood": 3,
+                "anx": 2,
+                "sleep": 6.5,
+                "sq": 2,
+                "stress": 4,
+                "act": 20,
+                "screen": 6,
+                "soc": 1,
+                "caf": 2,
+            },
+        )
+    confirmed = client.post(
+        "/api/habits/confirm",
+        json={"habit_key": "sleep_schedule", "label": "Sleep schedule"},
+    )
+    assert confirmed.status_code == 200
+    goal = client.post(
+        "/api/goals",
+        json={
+            "habit_key": "sleep_schedule",
+            "title": "Consistent bedtime",
+            "target_text": "Keep bedtime within 30 minutes",
+            "target_value": 0.5,
+            "unit": "hours",
+            "start_day": today.isoformat(),
+            "end_day": (today + dt.timedelta(days=13)).isoformat(),
+            "baseline_value": 6.5,
+        },
+    )
+    assert goal.status_code == 200
+    goal_id = goal.json()["id"]
+    completion = client.post(
+        f"/api/goals/{goal_id}/completion",
+        json={"day": today.isoformat(), "status": "completed", "reason": None},
+    )
+    assert completion.status_code == 200
+    duplicate = client.post(
+        f"/api/goals/{goal_id}/completion",
+        json={"day": today.isoformat(), "status": "missed", "reason": "Busy"},
+    )
+    assert duplicate.status_code == 200
+    progress = client.get(f"/api/goals/{goal_id}/progress")
+    assert progress.status_code == 200
+    assert progress.json()["completed"] + progress.json()["missed"] == 1
+
+    chat = client.post("/api/chat", json={
+        "message": "Why am I feeling stressed frequently?",
+        "external_processing_consent": True,
+    })
+    assert chat.status_code == 200
+    assert "does not establish" in chat.json()["answer"]
+    assert chat.json()["data_basis"]["data_label"] == "PERSONAL DATA"
+    conversations = client.get("/api/chat/conversations")
+    assert conversations.status_code == 200
+    assert len(conversations.json()) == 1
+    conversation_id = conversations.json()[0]["id"]
+    history = client.get(f"/api/chat/conversations/{conversation_id}")
+    assert history.status_code == 200
+    assert [message["role"] for message in history.json()["messages"]] == ["user", "assistant"]
+    assert history.json()["messages"][0]["content"] == "Why am I feeling stressed frequently?"
+
+    client.post("/api/auth/logout")
+    second = TestClient(client.app)
+    with second:
+        second.post(
+            "/api/auth/register",
+            json={
+                "name": "Other User",
+                "email": "other-goal@example.com",
+                "password": "test-password-456",
+            },
+        )
+        assert second.get("/api/goals").json() == []
+        assert second.get(f"/api/goals/{goal_id}/progress").status_code == 404
+        assert second.get("/api/chat/conversations").json() == []
+        assert second.get(f"/api/chat/conversations/{conversation_id}").status_code == 404
+
+
+def test_gemini_client_uses_server_key_and_habit_summary(workspace, monkeypatch):
+        server, _ = workspace
+        monkeypatch.setenv("GEMINI_API_KEY", "test-only-key")
+        captured = {}
+
+        class FakeResponse:
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *_args):
+                return False
+
+            def read(self):
+                return b'{"candidates":[{"content":{"parts":[{"text":"Try a small routine change."}]}}]}'
+
+        def fake_urlopen(request, timeout):
+            captured["request"] = request
+            captured["timeout"] = timeout
+            return FakeResponse()
+
+        monkeypatch.setattr(server, "urlopen", fake_urlopen)
+        reply = server.generate_gemini_reply(
+            "What habit should I work on?",
+            {
+                "window_days": 30,
+                "valid_observations": 12,
+                "baselines": {"sleep": {"current": 6.5}},
+                "patterns": [{"observation": "Sleep varied in the recent check-ins."}],
+                "correlations": {},
+                "data_limitations": "Only 12 valid observations.",
+            },
+            [],
+            [{"role": "user", "content": "What habit should I work on?"}],
+        )
+        assert reply == "Try a small routine change."
+        assert captured["request"].get_header("X-goog-api-key") == "test-only-key"
+        assert captured["timeout"] == 30
+        assert "Sleep varied in the recent check-ins." in captured["request"].data.decode("utf-8")
+
+
+def test_gemini_provider_error_is_specific_and_redacts_key(workspace, monkeypatch):
+        server, _ = workspace
+        monkeypatch.setenv("GEMINI_API_KEY", "never-show-this-key")
+        response_body = json.dumps({
+            "error": {
+                "message": "models/gemini-3.5-flash-lite is unavailable for generateContent"
+            }
+        }).encode("utf-8")
+
+        def fake_urlopen(_request, timeout):
+            raise server.HTTPError(
+                "https://generativelanguage.googleapis.com/",
+                404,
+                "Not Found",
+                {},
+                io.BytesIO(response_body),
+            )
+
+        monkeypatch.setattr(server, "urlopen", fake_urlopen)
+        with pytest.raises(server.HTTPException) as error:
+            server.generate_gemini_reply(
+                "What next?",
+                {"window_days": 30, "valid_observations": 0},
+                [],
+                [{"role": "user", "content": "What next?"}],
+            )
+        assert error.value.status_code == 502
+        assert "unavailable for generateContent" in error.value.detail
+        assert "never-show-this-key" not in error.value.detail
+
+
+def test_chat_returns_clear_error_when_gemini_is_not_configured(workspace, monkeypatch):
+        server, client = workspace
+        monkeypatch.delenv("GEMINI_API_KEY", raising=False)
+        client.post(
+            "/api/auth/register",
+            json={
+                "name": "No AI User",
+                "email": "no-ai@example.com",
+                "password": "test-password-123",
+            },
+        )
+        response = client.post("/api/chat", json={"message": "What should I improve?"})
+        assert response.status_code == 200
+        assert response.json()["answer"]
+        response = client.post(
+            "/api/chat/generate",
+            json={
+                "message": "What should I improve?",
+                "context": {"findings": []},
+                "external_processing_consent": True,
+            },
+        )
+        assert response.status_code == 503
+        assert "GEMINI_API_KEY" in response.json()["detail"]
+
+
+def test_external_chat_endpoint_requires_explicit_consent(workspace, monkeypatch):
+    _, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Consent User", "email": "ai-consent@example.com", "password": "test-password-123"},
+    )
+    response = client.post(
+        "/api/chat/generate",
+        json={"message": "Summarize my results", "context": {"findings": []}},
+    )
+    assert response.status_code == 400
+    assert "explicit consent" in response.json()["detail"]
+
+
+def test_external_chat_uses_only_supplied_summary_and_does_not_store(workspace, monkeypatch):
+    server, client = workspace
+    captured = {}
+    client.post(
+        "/api/auth/register",
+        json={"name": "External AI User", "email": "external-ai@example.com", "password": "test-password-123"},
+    )
+
+    def fake_reply(message, summary, goals, history, provided_context=None):
+        captured.update({
+            "message": message,
+            "summary": summary,
+            "goals": goals,
+            "history": history,
+            "provided_context": provided_context,
+        })
+        return "Grounded test reply."
+
+    monkeypatch.setattr(server, "generate_gemini_reply", fake_reply)
+    response = client.post(
+        "/api/chat/generate",
+        json={
+            "message": "What do these results mean?",
+            "context": {"findings": [{"habit": "screen time", "adjusted_p_value": 0.2}]},
+            "external_processing_consent": True,
+        },
+    )
+    assert response.status_code == 200
+    assert response.json()["answer"] == "Grounded test reply."
+    assert captured["provided_context"]["findings"][0]["adjusted_p_value"] == 0.2
+    assert captured["history"] == [{"role": "user", "content": "What do these results mean?"}]
+    assert client.get("/api/chat/conversations").json() == []
+
+
+def test_feature_engineering_uses_real_records_only(workspace):
+    _, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={
+            "name": "Feature User",
+            "email": "features@example.com",
+            "password": "test-password-123",
+        },
+    )
+    today = dt.date.today()
+    for offset in range(14):
+        client.post(
+            "/api/checkin",
+            json={
+                "d": (today - dt.timedelta(days=13 - offset)).isoformat(),
+                "mood": 3 + (offset % 2),
+                "anx": 2,
+                "sleep": 7.5 - (0.25 if offset % 3 == 0 else 0),
+                "sq": 2,
+                "stress": 3,
+                "act": 20 + offset * 3,
+                "screen": 5 if offset % 2 else 3,
+                "soc": 1,
+                "caf": 2,
+            },
+        )
+    response = client.get("/api/habit/features", params={"window": 30})
+    assert response.status_code == 200
+    body = response.json()
+    assert body["data_label"] == "PERSONAL DATA"
+    assert len(body["daily"]) == 14
+    assert "recorded" in body["daily"][0]
+    assert "derived" in body["daily"][0]
+    assert body["summary"]["valid_observations"] == 14
+    assert "correlations" in body["summary"]
 
 
 def test_personal_insights_preserve_21_day_minimum(workspace):
@@ -389,9 +725,9 @@ def test_checkin_rejects_future_dates(workspace):
         ("sleep", 15),
         ("sq", 4),
         ("stress", 0),
-        ("act", 301),
-        ("screen", 19),
-        ("soc", 4),
+        ("act", 1441),
+        ("screen", 25),
+        ("soc", 6),
         ("caf", 16),
     ],
 )
@@ -437,6 +773,49 @@ def test_duplicate_checkin_updates_existing_record_and_keeps_history(workspace):
             (day,),
         ).fetchone()[0]
     assert history_count == 2
+
+
+def test_partial_checkin_preserves_missing_values_and_context(workspace):
+    _, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Partial User", "email": "partial@example.com", "password": "test-password-123"},
+    )
+    day = dt.date.today().isoformat()
+    response = client.post(
+        "/api/checkin",
+        json={"d": day, "mood": 4, "energy": 3, "context_tags": ["illness", "travel"]},
+    )
+    assert response.status_code == 200
+    assert response.json()["complete_days"] == 0
+    record = client.get("/api/state").json()[0]
+    assert record["mood"] == 4
+    assert record["energy"] == 3
+    assert record["sleep"] is None
+    assert record["context_tags"] == ["illness", "travel"]
+    assert record["context_recorded"] is True
+    update = client.post("/api/checkin", json={"d": day, "sleep": 7.25})
+    assert update.status_code == 200
+    record = client.get("/api/state").json()[0]
+    assert record["mood"] == 4
+    assert record["energy"] == 3
+    assert record["sleep"] == 7.25
+    assert record["context_tags"] == ["illness", "travel"]
+    exported = client.get("/api/export").json()
+    assert exported["export_version"] == 2
+    assert exported["checkins"][0]["energy"] == 3
+    assert exported["checkins"][0]["sleep"] == 7.25
+    assert exported["checkins"][0]["context_tags"] == ["illness", "travel"]
+
+
+def test_checkin_requires_at_least_one_recorded_value(workspace):
+    _, client = workspace
+    client.post(
+        "/api/auth/register",
+        json={"name": "Empty User", "email": "empty@example.com", "password": "test-password-123"},
+    )
+    response = client.post("/api/checkin", json={"context_tags": ["illness"]})
+    assert response.status_code == 422
 
 
 def test_export_contains_only_authenticated_users_personal_data(workspace):
@@ -490,7 +869,7 @@ def test_export_contains_only_authenticated_users_personal_data(workspace):
     exported = client.get("/api/export")
     assert exported.status_code == 200
     body = exported.json()
-    assert body["export_version"] == 1
+    assert body["export_version"] == 2
     assert body["checkins"] == []
     assert body["checkin_history"] == []
     assert body["experiments"] == []
@@ -563,6 +942,42 @@ def test_pcmci_diagnostics_report_sufficiency_missingness_and_causality():
     assert diagnostics["constant_columns"] == []
     assert diagnostics["tau_max"] == 2
     assert "no causal conclusion" in diagnostics["interpretation"]
+    assert diagnostics["multiple_testing"] == {
+        "method": "Benjamini-Yekutieli",
+        "q": 0.10,
+        "family": "all directed non-self edges across tested lags",
+    }
+
+
+def test_pcmci_edges_apply_by_correction_over_the_full_lagged_family(monkeypatch):
+    import numpy as np
+    import pandas as pd
+    import engine
+
+    class FakePCMCI:
+        def __init__(self, dataframe, cond_ind_test, verbosity):
+            self.variable_count = len(engine.COLS)
+
+        def run_pcmci(self, **kwargs):
+            p_values = np.ones((self.variable_count, self.variable_count, 3))
+            strengths = np.zeros_like(p_values)
+            p_values[1, 6, 1] = 0.0001
+            strengths[1, 6, 1] = 0.7
+            p_values[2, 6, 1] = 0.02
+            strengths[2, 6, 1] = 0.3
+            return {"p_matrix": p_values, "val_matrix": strengths}
+
+    monkeypatch.setattr(engine, "PCMCI", FakePCMCI)
+    frame = pd.DataFrame(
+        np.random.default_rng(42).normal(size=(40, len(engine.COLS))),
+        columns=engine.COLS,
+    )
+
+    edges = engine.pcmci_edges(frame)
+
+    assert edges == [
+        {"source": "sleep", "target": "mood", "lag": 1, "strength": 0.7}
+    ]
 
 
 def test_personal_diagnostics_are_explicit():
@@ -710,7 +1125,7 @@ def test_evidence_verdict_precedence():
             "adherence_known": True,
             "adherence_percent": 80,
         },
-    ) == "Tested in your own experiment — this habit made a difference for you."
+    ) == "Your experiment showed a possible difference — results remain uncertain."
 
 
 def test_experiment_api_persists_seeded_schedule(workspace):
@@ -831,7 +1246,7 @@ def test_pwa_shell_routes_are_available(workspace):
 
     worker = client.get("/sw.js")
     assert worker.status_code == 200
-    assert 'CACHE_NAME = "habitlens-shell-v4"' in worker.text
+    assert 'CACHE_NAME = "habitlens-shell-v5"' in worker.text
     assert 'if (url.pathname === "/sw.js") return;' in worker.text
     assert 'if (url.pathname === "/")' in worker.text
     assert 'url.pathname.startsWith("/api/")' in worker.text
@@ -923,6 +1338,105 @@ def test_pilot_consent_is_disabled_until_configuration_is_present(workspace, mon
         json={"consented": True, "consent_version": "pilot-v1"},
     )
     assert response.status_code == 503
+
+
+def test_pilot_consented_account_cannot_send_chat_to_external_ai(workspace, monkeypatch):
+    server, client = workspace
+    monkeypatch.setenv("BH_PILOT_CONSENT_TEXT", "Approved test consent notice")
+    monkeypatch.setenv("BH_PILOT_CONSENT_VERSION", "pilot-test-v1")
+    registration = client.post(
+        "/api/auth/register",
+        json={"name": "Pilot User", "email": "pilot-chat@example.com", "password": "test-password-123"},
+    )
+    assert registration.status_code == 200
+    consent = client.post(
+        "/api/pilot/consent",
+        json={"consented": True, "consent_version": "pilot-test-v1"},
+    )
+    assert consent.status_code == 200
+
+    def reject_if_called(*args, **kwargs):
+        raise AssertionError("Gemini must not be called for a pilot-consented account")
+
+    monkeypatch.setattr(server, "generate_gemini_reply", reject_if_called)
+    for path, body in (
+        ("/api/chat/generate", {
+            "message": "Explain photosynthesis",
+            "context": {},
+            "external_processing_consent": True,
+        }),
+        ("/api/chat", {
+            "message": "Explain photosynthesis",
+            "external_processing_consent": True,
+        }),
+    ):
+        response = client.post(path, json=body)
+        assert response.status_code == 403
+        assert "disabled for pilot-consented accounts" in response.json()["detail"]
+
+
+def test_pilot_consented_account_cannot_send_chat_to_external_ai(workspace, monkeypatch):
+    server, client = workspace
+    monkeypatch.setenv("BH_PILOT_CONSENT_TEXT", "Approved test consent notice")
+    monkeypatch.setenv("BH_PILOT_CONSENT_VERSION", "pilot-test-v1")
+    registration = client.post(
+        "/api/auth/register",
+        json={"name": "Pilot User", "email": "pilot-chat@example.com", "password": "test-password-123"},
+    )
+    assert registration.status_code == 200
+    consent = client.post(
+        "/api/pilot/consent",
+        json={"consented": True, "consent_version": "pilot-test-v1"},
+    )
+    assert consent.status_code == 200
+
+    def reject_if_called(*args, **kwargs):
+        raise AssertionError("Gemini must not be called for a pilot-consented account")
+
+    monkeypatch.setattr(server, "generate_gemini_reply", reject_if_called)
+    for path, body in (
+        ("/api/chat/generate", {
+            "message": "Explain photosynthesis",
+            "context": {},
+            "external_processing_consent": True,
+        }),
+        ("/api/chat", {
+            "message": "Explain photosynthesis",
+            "external_processing_consent": True,
+        }),
+    ):
+        response = client.post(path, json=body)
+        assert response.status_code == 403
+        assert "disabled for pilot-consented accounts" in response.json()["detail"]
+
+
+def test_withdrawing_pilot_consent_stops_new_events_and_keeps_history(workspace, monkeypatch):
+    _, client = workspace
+    monkeypatch.setenv("BH_PILOT_CONSENT_TEXT", "Approved test consent notice")
+    monkeypatch.setenv("BH_PILOT_CONSENT_VERSION", "pilot-test-v1")
+    client.post(
+        "/api/auth/register",
+        json={"name": "Pilot Withdraw", "email": "pilot-withdraw@example.com", "password": "test-password-123"},
+    )
+    assert client.post(
+        "/api/pilot/consent",
+        json={"consented": True, "consent_version": "pilot-test-v1"},
+    ).status_code == 200
+    assert client.post(
+        "/api/pilot/events",
+        json={"event_type": "onboarding", "metadata": {}},
+    ).status_code == 200
+
+    withdrawal = client.delete("/api/pilot/consent")
+    assert withdrawal.status_code == 200
+    assert withdrawal.json()["consented"] is False
+    assert client.post(
+        "/api/pilot/events",
+        json={"event_type": "checkin_completed", "metadata": {}},
+    ).status_code == 403
+    status = client.get("/api/pilot/status").json()
+    assert status["consent"]["consented"] == 0
+    assert status["pilot_event_count"] == 1
 
 
 def test_pilot_consent_rejects_stale_notice_version(workspace, monkeypatch):

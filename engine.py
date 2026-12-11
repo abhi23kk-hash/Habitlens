@@ -11,7 +11,7 @@ COLS = ["stress", "sleep", "act", "soc", "screen", "caf", "mood", "anx"]
 UNIT = {"sleep": 1, "stress": 1, "act": 30, "screen": 1, "soc": 1, "caf": 1}   # display unit sizes
 NAME = {"sleep": "sleep", "stress": "stress", "act": "physical activity", "screen": "screen time", "soc": "social contact", "caf": "caffeine"}
 PER = {"sleep": "+1 hr", "stress": "+1 level", "act": "+30 min", "screen": "+1 hr", "soc": "+1", "caf": "+1 cup"}
-Z95 = 1.96; MIN_DAYS = 21
+Z95 = 1.96; MIN_DAYS = 21; PCMCI_FDR_Q = 0.10
 
 def zs(df): return (df - df.mean()) / df.std().replace(0, 1)
 
@@ -55,6 +55,7 @@ def lag_corr(df, out, k, L):
     return float(np.corrcoef(a[ok], b[ok])[0, 1])
 
 def pcmci_edges(df, tau_max=2):
+    """Return lagged edges passing dependence-robust FDR correction."""
     complete = df[COLS].dropna()
     if len(complete) < MIN_DAYS:
         return []
@@ -65,8 +66,27 @@ def pcmci_edges(df, tau_max=2):
     d = pp.DataFrame(z.values, var_names=COLS, missing_flag=999)
     r = PCMCI(dataframe=d, cond_ind_test=ParCorr(), verbosity=0).run_pcmci(tau_min=1, tau_max=tau_max, pc_alpha=.2, alpha_level=.05)
     p, v = r["p_matrix"], r["val_matrix"]
-    return [dict(source=COLS[i], target=COLS[j], lag=t, strength=round(float(v[i, j, t]), 2))
-            for j in range(len(COLS)) for i in range(len(COLS)) for t in range(1, tau_max + 1) if p[i, j, t] < .05 and i != j]
+    hypotheses = [
+        (i, j, t, float(p[i, j, t]))
+        for j in range(len(COLS))
+        for i in range(len(COLS))
+        for t in range(1, tau_max + 1)
+        if i != j
+    ]
+    selected = benjamini_yekutieli(
+        [hypothesis[3] for hypothesis in hypotheses],
+        q=PCMCI_FDR_Q,
+    )
+    return [
+        dict(
+            source=COLS[i],
+            target=COLS[j],
+            lag=t,
+            strength=round(float(v[i, j, t]), 2),
+        )
+        for index, (i, j, t, _) in enumerate(hypotheses)
+        if selected["flags"][index]
+    ]
 
 def pcmci_diagnostics(df, tau_max=2):
     """Return data-suitability diagnostics before interpreting PCMCI edges."""
@@ -79,6 +99,11 @@ def pcmci_diagnostics(df, tau_max=2):
             "constant_columns": list(COLS),
             "tau_max": int(tau_max),
             "edge_count": 0,
+            "multiple_testing": {
+                "method": "Benjamini-Yekutieli",
+                "q": PCMCI_FDR_Q,
+                "family": "all directed non-self edges across tested lags",
+            },
         }
 
     complete = df[COLS].dropna()
@@ -98,6 +123,11 @@ def pcmci_diagnostics(df, tau_max=2):
         "constant_columns": constant_columns,
         "tau_max": int(tau_max),
         "edge_count": int(len(edges)),
+        "multiple_testing": {
+            "method": "Benjamini-Yekutieli",
+            "q": PCMCI_FDR_Q,
+            "family": "all directed non-self edges across tested lags",
+        },
         "interpretation": (
             "Exploratory conditional lagged associations only; no causal conclusion."
         ),
@@ -277,6 +307,24 @@ def benjamini_hochberg(p_values, q=0.10):
         "largest_qualifying_rank": largest,
         "invalid_p_value_count": invalid_count,
     }
+
+
+def benjamini_yekutieli(p_values, q=0.10):
+    """Apply FDR control that remains valid under arbitrary test dependence."""
+    if not 0 < q < 1:
+        raise ValueError("q must be between 0 and 1")
+    hypotheses = len(p_values)
+    correction_factor = sum(
+        1 / rank for rank in range(1, hypotheses + 1)
+    ) or 1.0
+    result = benjamini_hochberg(
+        p_values,
+        q=q / correction_factor,
+    )
+    result["q"] = q
+    result["dependence_correction"] = float(correction_factor)
+    return result
+
 
 def label(e, k, out, edges, experiment_ok=False):
     excl = e["lo"] > 0 or e["hi"] < 0
@@ -557,7 +605,7 @@ def evidence_verdict(
         and experiment.get("adherence_known", False)
         and experiment.get("adherence_percent", 0) >= 50
     ):
-        return "Tested in your own experiment — this habit made a difference for you."
+        return "Your experiment showed a possible difference — results remain uncertain."
     if metric_grade == "C":
         return "Possible pattern — try a clearer measure."
     if bh_flag:

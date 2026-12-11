@@ -1,0 +1,281 @@
+{
+  "label": "Paired synthetic sensitivity analysis only; not real-user or clinical validation",
+  "seed": 20261211,
+  "scenarios": [
+    "null trend with 20% calendar gaps",
+    "30% missing calendar days"
+  ],
+  "comparison": "Same generated trial seeds and model; only moving-block length changed.",
+  "block_length_results": [
+    {
+      "block_length_calendar_days": 3,
+      "trials_per_scenario": 200,
+      "bootstrap_resamples_per_test": 199,
+      "results": [
+        {
+          "scenario": "null trend with 20% calendar gaps",
+          "assumptions": {
+            "days": 160,
+            "block_length_calendar_days": 3,
+            "true_activity_effect": 0,
+            "outcome_ar1": 0.2,
+            "activity_trend_per_day": 0.04,
+            "outcome_trend_per_day": 0.01,
+            "correlated_activity_screen": false,
+            "activity_context_confounding": false,
+            "missing_calendar_day_rate": 0.2,
+            "missing_activity_rate": 0,
+            "missing_mood_rate": 0
+          },
+          "trials": 200,
+          "valid_intervals": 200,
+          "interval_availability": {
+            "successes": 200,
+            "trials": 200,
+            "rate": 1,
+            "wilson_95_interval": [
+              0.9812,
+              1
+            ]
+          },
+          "nominal_95_interval_coverage": {
+            "successes": 173,
+            "trials": 200,
+            "rate": 0.865,
+            "wilson_95_interval": [
+              0.8107,
+              0.9055
+            ]
+          },
+          "false_positive_rate_after_BH_within_6_habits": {
+            "successes": 6,
+            "trials": 200,
+            "rate": 0.03,
+            "wilson_95_interval": [
+              0.0138,
+              0.0639
+            ]
+          },
+          "familywise_false_positive_rate_for_null_habits": {
+            "successes": 32,
+            "trials": 200,
+            "rate": 0.16,
+            "wilson_95_interval": [
+              0.1157,
+              0.2171
+            ]
+          },
+          "per_null_hypothesis_false_positive_rate": {
+            "successes": 43,
+            "trials": 1200,
+            "rate": 0.0358,
+            "wilson_95_interval": [
+              0.0267,
+              0.0479
+            ]
+          },
+          "mean_activity_estimate": 0.00028
+        },
+        {
+          "scenario": "30% missing calendar days",
+          "assumptions": {
+            "days": 200,
+            "block_length_calendar_days": 3,
+            "true_activity_effect": 0.015,
+            "outcome_ar1": 0.4,
+            "activity_trend_per_day": 0,
+            "outcome_trend_per_day": 0,
+            "correlated_activity_screen": false,
+            "activity_context_confounding": false,
+            "missing_calendar_day_rate": 0.3,
+            "missing_activity_rate": 0,
+            "missing_mood_rate": 0
+          },
+          "trials": 200,
+          "valid_intervals": 200,
+          "interval_availability": {
+            "successes": 200,
+            "trials": 200,
+            "rate": 1,
+            "wilson_95_interval": [
+              0.9812,
+              1
+            ]
+          },
+          "nominal_95_interval_coverage": {
+            "successes": 167,
+            "trials": 200,
+            "rate": 0.835,
+            "wilson_95_interval": [
+              0.7773,
+              0.88
+            ]
+          },
+          "detection_rate_after_BH_within_6_habits": {
+            "successes": 199,
+            "trials": 200,
+            "rate": 0.995,
+            "wilson_95_interval": [
+              0.9722,
+              0.9991
+            ]
+          },
+          "familywise_false_positive_rate_for_null_habits": {
+            "successes": 39,
+            "trials": 200,
+            "rate": 0.195,
+            "wilson_95_interval": [
+              0.1461,
+              0.2554
+            ]
+          },
+          "per_null_hypothesis_false_positive_rate": {
+            "successes": 51,
+            "trials": 1000,
+            "rate": 0.051,
+            "wilson_95_interval": [
+              0.039,
+              0.0664
+            ]
+          },
+          "mean_activity_estimate": 0.0146
+        }
+      ]
+    },
+    {
+      "block_length_calendar_days": 5,
+      "trials_per_scenario": 200,
+      "bootstrap_resamples_per_test": 199,
+      "results": [
+        {
+          "scenario": "null trend with 20% calendar gaps",
+          "assumptions": {
+            "days": 160,
+            "block_length_calendar_days": 5,
+            "true_activity_effect": 0,
+            "outcome_ar1": 0.2,
+            "activity_trend_per_day": 0.04,
+            "outcome_trend_per_day": 0.01,
+            "correlated_activity_screen": false,
+            "activity_context_confounding": false,
+            "missing_calendar_day_rate": 0.2,
+            "missing_activity_rate": 0,
+            "missing_mood_rate": 0
+          },
+          "trials": 200,
+          "valid_intervals": 200,
+          "interval_availability": {
+            "successes": 200,
+            "trials": 200,
+            "rate": 1,
+            "wilson_95_interval": [
+              0.9812,
+              1
+            ]
+          },
+          "nominal_95_interval_coverage": {
+            "successes": 162,
+            "trials": 200,
+            "rate": 0.81,
+            "wilson_95_interval": [
+              0.75,
+              0.8583
+            ]
+          },
+          "false_positive_rate_after_BH_within_6_habits": {
+            "successes": 7,
+            "trials": 200,
+            "rate": 0.035,
+            "wilson_95_interval": [
+              0.0171,
+              0.0705
+            ]
+          },
+          "familywise_false_positive_rate_for_null_habits": {
+            "successes": 25,
+            "trials": 200,
+            "rate": 0.125,
+            "wilson_95_interval": [
+              0.0861,
+              0.178
+            ]
+          },
+          "per_null_hypothesis_false_positive_rate": {
+            "successes": 34,
+            "trials": 1200,
+            "rate": 0.0283,
+            "wilson_95_interval": [
+              0.0203,
+              0.0393
+            ]
+          },
+          "mean_activity_estimate": 0.00028
+        },
+        {
+          "scenario": "30% missing calendar days",
+          "assumptions": {
+            "days": 200,
+            "block_length_calendar_days": 5,
+            "true_activity_effect": 0.015,
+            "outcome_ar1": 0.4,
+            "activity_trend_per_day": 0,
+            "outcome_trend_per_day": 0,
+            "correlated_activity_screen": false,
+            "activity_context_confounding": false,
+            "missing_calendar_day_rate": 0.3,
+            "missing_activity_rate": 0,
+            "missing_mood_rate": 0
+          },
+          "trials": 200,
+          "valid_intervals": 199,
+          "interval_availability": {
+            "successes": 199,
+            "trials": 200,
+            "rate": 0.995,
+            "wilson_95_interval": [
+              0.9722,
+              0.9991
+            ]
+          },
+          "nominal_95_interval_coverage": {
+            "successes": 125,
+            "trials": 199,
+            "rate": 0.6281,
+            "wilson_95_interval": [
+              0.5592,
+              0.6923
+            ]
+          },
+          "detection_rate_after_BH_within_6_habits": {
+            "successes": 199,
+            "trials": 200,
+            "rate": 0.995,
+            "wilson_95_interval": [
+              0.9722,
+              0.9991
+            ]
+          },
+          "familywise_false_positive_rate_for_null_habits": {
+            "successes": 45,
+            "trials": 199,
+            "rate": 0.2261,
+            "wilson_95_interval": [
+              0.1735,
+              0.2891
+            ]
+          },
+          "per_null_hypothesis_false_positive_rate": {
+            "successes": 60,
+            "trials": 995,
+            "rate": 0.0603,
+            "wilson_95_interval": [
+              0.0471,
+              0.0769
+            ]
+          },
+          "mean_activity_estimate": 0.01458
+        }
+      ]
+    }
+  ]
+}

@@ -1,5 +1,13 @@
-const CACHE_NAME = "habitlens-shell-v4";
-const SHELL = ["/", "/manifest.webmanifest", "/pwa-icon.svg"];
+const CACHE_NAME = "habitlens-shell-v5";
+const SHELL = [
+  "/",
+  "/manifest.webmanifest",
+  "/pwa-icon.svg",
+  "/habitlens.js",
+  "/habitlens-store.js",
+  "/habitlens-worker.js",
+  "/habitlens-app.js",
+];
 
 self.addEventListener("install", (event) => {
   event.waitUntil(caches.open(CACHE_NAME).then((cache) => cache.addAll(SHELL)));

@@ -1,0 +1,2 @@
+# Optional browser-test dependency; install alongside requirements.txt.
+playwright==1.65.3
